@@ -41,6 +41,37 @@ def enhance(x,sr):
     a=np.abs(y); y=np.sign(y)*np.where(a>.22,.22+(a-.22)*.42,a)
     return (y*min(1,.92/(np.max(np.abs(y))+1e-8))).astype(np.float32)
 
+def ai_denoise(x,sr):
+    try:
+        import torch
+        from df.enhance import enhance as df_enhance, init_df
+        from scipy.signal import resample_poly
+    except Exception as e:
+        raise RuntimeError("AI speech cleanup is not installed in this build. Reinstall the complete AI-enabled setup. Details: "+str(e))
+    model, df_state, _, _ = init_df(default_model="DeepFilterNet2", log_file=None)
+    target_sr = int(df_state.sr())
+    channels = []
+    for ch in range(x.shape[1]):
+        source = x[:,ch]
+        if sr != target_sr:
+            from math import gcd
+            g=gcd(int(sr),target_sr)
+            source=resample_poly(source,target_sr//g,int(sr)//g).astype(np.float32)
+        channels.append(source)
+    width=min(map(len,channels))
+    tensor=torch.from_numpy(np.stack([v[:width] for v in channels]).astype(np.float32))
+    with torch.inference_mode():
+        cleaned=df_enhance(model,df_state,tensor,pad=True,atten_lim_db=24)
+    result=cleaned.detach().cpu().numpy().T.astype(np.float32)
+    if target_sr != sr:
+        from math import gcd
+        g=gcd(target_sr,int(sr))
+        result=resample_poly(result,int(sr)//g,target_sr//g,axis=0).astype(np.float32)
+    n=min(len(x),len(result))
+    output=np.zeros_like(x,dtype=np.float32)
+    output[:n]=result[:n]
+    return output
+
 def separate_stems(x,sr):
     base=Path(tempfile.mkdtemp(prefix="andalus_stems_"))
     source=base/"source.wav"
@@ -64,6 +95,7 @@ def separate_stems(x,sr):
     return vocal_data,str(instrumental)
 
 def process(x,sr,mode,strength):
+    if mode=="AI speech noise removal": return ai_denoise(x,sr)
     if mode=="Noise removal": return denoise(hp(x,sr,100),sr,.7+strength/45)
     if mode=="Wind removal": return denoise(hp(x,sr,150),sr,1.8)
     if mode=="Audio enhancement": return enhance(x,sr)
@@ -127,7 +159,7 @@ class App(QMainWindow):
         self.file=QLabel("No audio selected. Open a WAV, FLAC or OGG file."); self.file.setStyleSheet(f"background:{PANEL};padding:13px;border-radius:8px"); v.addWidget(self.file)
         split=QSplitter(Qt.Orientation.Horizontal); left=QWidget(); ll=QVBoxLayout(left)
         tools=QGroupBox("AUDIO TOOLS"); g=QVBoxLayout(tools); self.mode=QComboBox()
-        self.mode.addItems(["Noise removal","Wind removal","Audio enhancement","Old audio restoration","Vocal / music separation"]); g.addWidget(QLabel("Choose processing mode")); g.addWidget(self.mode)
+        self.mode.addItems(["AI speech noise removal","Noise removal","Wind removal","Audio enhancement","Old audio restoration","Vocal / music separation"]); g.addWidget(QLabel("Choose processing mode")); g.addWidget(self.mode)
         self.strength_label=QLabel("Noise reduction strength · 50%"); g.addWidget(self.strength_label)
         self.strength=QSlider(Qt.Orientation.Horizontal); self.strength.setRange(10,90); self.strength.setValue(50)
         self.strength.valueChanged.connect(lambda n:self.strength_label.setText(f"Noise reduction strength · {n}%")); g.addWidget(self.strength)
