@@ -1,0 +1,3 @@
+# Optional large AI source-separation dependency
+-r requirements.txt
+demucs>=4.0.1,<5
