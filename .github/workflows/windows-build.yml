@@ -19,7 +19,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
       - name: Build executable
-        run: pyinstaller --clean --noconfirm --onefile --windowed --name AndalusAudioCleaning main.py
+        run: pyinstaller --clean --noconfirm --onefile --windowed --collect-all sounddevice --collect-all soundfile --collect-all scipy --collect-all PySide6 --name AndalusAudioCleaning main.py
       - name: Install Inno Setup
         run: choco install innosetup --no-progress -y
       - name: Build setup installer
