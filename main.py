@@ -1,4 +1,6 @@
 import sys
+import tempfile
+import subprocess
 from pathlib import Path
 import numpy as np
 import soundfile as sf
@@ -38,6 +40,28 @@ def enhance(x,sr):
     a=np.abs(y); y=np.sign(y)*np.where(a>.22,.22+(a-.22)*.42,a)
     return (y*min(1,.92/(np.max(np.abs(y))+1e-8))).astype(np.float32)
 
+def separate_stems(x,sr):
+    base=Path(tempfile.mkdtemp(prefix="andalus_stems_"))
+    source=base/"source.wav"
+    sf.write(str(source),x,sr)
+    output=base/"output"
+    command=[sys.executable,"-m","demucs","--two-stems=vocals","-o",str(output),str(source)]
+    try:
+        run=subprocess.run(command,capture_output=True,text=True,timeout=7200)
+    except FileNotFoundError:
+        raise RuntimeError("Demucs is not installed. Run: pip install -r requirements-separation.txt")
+    except subprocess.TimeoutExpired:
+        raise RuntimeError("AI separation took too long and was stopped.")
+    if run.returncode:
+        raise RuntimeError("Demucs separation failed. Install the optional AI package and try again.\\n"+run.stderr[-1800:])
+    folder=output/"htdemucs"/"source"
+    vocals=folder/"vocals.wav"
+    instrumental=folder/"no_vocals.wav"
+    if not vocals.exists() or not instrumental.exists():
+        raise RuntimeError("Demucs finished, but its output stems were not found.")
+    vocal_data,_=sf.read(str(vocals),dtype="float32",always_2d=True)
+    return vocal_data,str(instrumental)
+
 def process(x,sr,mode,strength):
     if mode=="Noise removal": return denoise(hp(x,sr,100),sr,.7+strength/45)
     if mode=="Wind removal": return denoise(hp(x,sr,150),sr,1.8)
@@ -50,7 +74,7 @@ def process(x,sr,mode,strength):
             y[mask,c]=med[mask]
         return enhance(y,sr)
     if mode=="Vocal / music separation":
-        raise RuntimeError("AI vocal separation requires the optional Demucs package. Install with: pip install -r requirements-separation.txt")
+        return separate_stems(x,sr)
     return x.copy()
 
 class Job(QThread):
@@ -80,7 +104,7 @@ class Wave(QWidget):
 class App(QMainWindow):
     def __init__(self):
         super().__init__(); self.setWindowTitle("Andalus Audio Cleaning"); self.resize(1120,740)
-        self.x=None; self.cleaned=None; self.sr=44100; self.job=None
+        self.x=None; self.cleaned=None; self.sr=44100; self.job=None; self.instrumental_path=None
         self.ui()
     def ui(self):
         self.setStyleSheet(f"""
@@ -111,7 +135,9 @@ class App(QMainWindow):
         b=QPushButton("▶ Play original"); b.clicked.connect(lambda:self.play(self.x)); row.addWidget(b)
         b=QPushButton("▶ Play cleaned"); b.clicked.connect(lambda:self.play(self.cleaned)); row.addWidget(b)
         b=QPushButton("■ Stop"); b.clicked.connect(lambda:sd.stop()); row.addWidget(b); cg.addLayout(row)
-        export=QPushButton("↓ Export cleaned audio"); export.clicked.connect(self.export); cg.addWidget(export); ll.addWidget(compare); ll.addStretch()
+        export=QPushButton("↓ Export cleaned audio"); export.clicked.connect(self.export); cg.addWidget(export)
+        self.export_instrumental_btn=QPushButton("↓ Export accompaniment stem"); self.export_instrumental_btn.clicked.connect(self.export_instrumental); self.export_instrumental_btn.setEnabled(False); cg.addWidget(self.export_instrumental_btn)
+        ll.addWidget(compare); ll.addStretch()
         right=QWidget(); rl=QVBoxLayout(right)
         a=QGroupBox("01  ORIGINAL AUDIO"); al=QVBoxLayout(a); self.wa=Wave(CYAN); al.addWidget(self.wa); self.ai=QLabel("Waiting for audio"); self.ai.setObjectName("muted"); al.addWidget(self.ai); rl.addWidget(a)
         c=QGroupBox("02  CLEANED AUDIO"); cl=QVBoxLayout(c); self.wc=Wave("#58d6a3"); cl.addWidget(self.wc); self.ci=QLabel("Processed waveform appears here"); self.ci.setObjectName("muted"); cl.addWidget(self.ci); rl.addWidget(c)
@@ -133,9 +159,17 @@ class App(QMainWindow):
         self.run_btn.setEnabled(False); self.status.setText("Processing audio...")
         self.job=Job(self.x.copy(),self.sr,self.mode.currentText(),self.strength.value())
         self.job.success.connect(self.finished); self.job.error.connect(self.failed); self.job.start()
-    def finished(self,x,mode):
-        self.cleaned=x; self.wc.set_data(x); self.ci.setText(f"{len(x):,} samples · {mode}")
-        self.status.setText("Complete. Listen to both versions or export your cleaned audio."); self.run_btn.setEnabled(True)
+    def finished(self,result,mode):
+        if mode=="Vocal / music separation":
+            self.cleaned,self.instrumental_path=result
+            self.export_instrumental_btn.setEnabled(True)
+            self.ci.setText(f"{len(self.cleaned):,} samples · Separated vocal stem")
+            self.status.setText("Separation complete. Vocal stem is ready, and accompaniment stem is available to export.")
+        else:
+            self.cleaned=result; self.instrumental_path=None; self.export_instrumental_btn.setEnabled(False)
+            self.ci.setText(f"{len(result):,} samples · {mode}")
+            self.status.setText("Complete. Listen to both versions or export your cleaned audio.")
+        self.wc.set_data(self.cleaned); self.run_btn.setEnabled(True)
     def failed(self,msg):
         self.status.setText("Processing could not finish."); self.run_btn.setEnabled(True); QMessageBox.warning(self,"Processing error",msg)
     def play(self,x):
@@ -152,6 +186,17 @@ class App(QMainWindow):
                 peak=float(np.max(np.abs(self.cleaned)))
                 y=self.cleaned*(.999/peak) if peak>.999 else self.cleaned
                 sf.write(path,y,self.sr,subtype="PCM_24"); QMessageBox.information(self,"Export complete","Saved to:\n"+path)
+            except Exception as e: QMessageBox.critical(self,"Export failed",str(e))
+    def export_instrumental(self):
+        if not self.instrumental_path or not Path(self.instrumental_path).exists():
+            QMessageBox.information(self,"No accompaniment stem","Run Vocal / music separation first."); return
+        path,_=QFileDialog.getSaveFileName(self,"Export accompaniment","Andalus_Accompaniment.wav","WAV (*.wav)")
+        if path:
+            if not path.lower().endswith(".wav"): path+=".wav"
+            try:
+                import shutil
+                shutil.copy2(self.instrumental_path,path)
+                QMessageBox.information(self,"Export complete","Accompaniment saved to:\\n"+path)
             except Exception as e: QMessageBox.critical(self,"Export failed",str(e))
     def closeEvent(self,event):
         sd.stop()
