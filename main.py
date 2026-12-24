@@ -77,15 +77,18 @@ def separate_stems(x,sr):
     source=base/"source.wav"
     sf.write(str(source),x,sr)
     output=base/"output"
-    command=[sys.executable,"-m","demucs","--two-stems=vocals","-d","cpu","-o",str(output),str(source)]
     try:
-        run=subprocess.run(command,capture_output=True,text=True,timeout=7200)
-    except FileNotFoundError:
-        raise RuntimeError("Demucs is not installed. Run: pip install -r requirements-separation.txt")
-    except subprocess.TimeoutExpired:
-        raise RuntimeError("AI separation took too long and was stopped.")
-    if run.returncode:
-        raise RuntimeError("Demucs separation failed. Install the optional AI package and try again.\\n"+run.stderr[-1800:])
+        from demucs.separate import main as demucs_main
+        previous_argv=sys.argv[:]
+        sys.argv=["demucs","--two-stems=vocals","-d","cpu","-o",str(output),str(source)]
+        try:
+            demucs_main()
+        finally:
+            sys.argv=previous_argv
+    except ImportError as e:
+        raise RuntimeError("Demucs AI engine is missing from this installation: "+str(e))
+    except Exception as e:
+        raise RuntimeError("Demucs AI separation failed: "+str(e))
     folder=output/"htdemucs"/"source"
     vocals=folder/"vocals.wav"
     instrumental=folder/"no_vocals.wav"
