@@ -1,0 +1,163 @@
+import sys
+from pathlib import Path
+import numpy as np
+import soundfile as sf
+import sounddevice as sd
+from scipy import signal
+from PySide6.QtCore import Qt, QThread, Signal
+from PySide6.QtGui import QPainter, QPen, QColor
+from PySide6.QtWidgets import *
+
+NAVY="#071426"; PANEL="#0d2038"; BLUE="#2878d0"; CYAN="#43c5df"; WHITE="#e8f1fa"
+
+def load_audio(path):
+    x, sr = sf.read(path, dtype="float32", always_2d=True)
+    if x.shape[1] > 2: x=x[:,:2]
+    return x,sr
+
+def hp(x,sr,cutoff=90):
+    sos=signal.butter(3,min(cutoff,sr*.44),btype="highpass",fs=sr,output="sos")
+    return signal.sosfiltfilt(sos,x,axis=0).astype(np.float32)
+
+def denoise(x,sr,strength=1.5):
+    n=2048 if len(x)>2048 else max(256,2**int(np.floor(np.log2(max(256,len(x))))))
+    out=np.zeros_like(x)
+    for c in range(x.shape[1]):
+        _,_,z=signal.stft(x[:,c],sr,nperseg=n,noverlap=n*3//4)
+        mag=np.abs(z); nf=max(1,int(z.shape[1]*.12))
+        noise=np.percentile(mag[:,:nf],65,axis=1,keepdims=True)
+        gain=np.clip(np.maximum(mag-noise*strength,mag*.08)/(mag+1e-8),.08,1)
+        _,y=signal.istft(z*gain,sr,nperseg=n,noverlap=n*3//4)
+        out[:min(len(x),len(y)),c]=y[:len(x)]
+    return out
+
+def enhance(x,sr):
+    y=hp(x,sr,75)
+    sos=signal.butter(2,[140,min(6500,sr*.42)],btype="bandpass",fs=sr,output="sos")
+    y=.72*y+.28*signal.sosfiltfilt(sos,y,axis=0)
+    a=np.abs(y); y=np.sign(y)*np.where(a>.22,.22+(a-.22)*.42,a)
+    return (y*min(1,.92/(np.max(np.abs(y))+1e-8))).astype(np.float32)
+
+def process(x,sr,mode,strength):
+    if mode=="Noise removal": return denoise(hp(x,sr,100),sr,.7+strength/45)
+    if mode=="Wind removal": return denoise(hp(x,sr,150),sr,1.8)
+    if mode=="Audio enhancement": return enhance(x,sr)
+    if mode=="Old audio restoration":
+        y=denoise(x,sr,1.8); y=hp(y,sr,55)
+        for c in range(y.shape[1]):
+            med=signal.medfilt(y[:,c],5)
+            mask=np.abs(y[:,c]-med)>max(.035,float(np.std(y[:,c]))*5.5)
+            y[mask,c]=med[mask]
+        return enhance(y,sr)
+    if mode=="Vocal / music separation":
+        raise RuntimeError("AI vocal separation requires the optional Demucs package. Install with: pip install -r requirements-separation.txt")
+    return x.copy()
+
+class Job(QThread):
+    success=Signal(object,str); error=Signal(str)
+    def __init__(self,x,sr,mode,strength):
+        super().__init__(); self.x=x; self.sr=sr; self.mode=mode; self.strength=strength
+    def run(self):
+        try: self.success.emit(process(self.x,self.sr,self.mode,self.strength),self.mode)
+        except Exception as e: self.error.emit(str(e))
+
+class Wave(QWidget):
+    def __init__(self,color):
+        super().__init__(); self.color=QColor(color); self.values=np.zeros(400); self.setMinimumHeight(90)
+    def set_data(self,x):
+        if x is None: self.values=np.zeros(400)
+        else:
+            mono=x.mean(axis=1); parts=np.array_split(mono,min(700,len(mono)))
+            self.values=np.array([np.max(np.abs(p)) for p in parts])
+        self.update()
+    def paintEvent(self,e):
+        p=QPainter(self); p.fillRect(self.rect(),QColor(PANEL)); mid=self.height()/2
+        p.setPen(QPen(QColor("#29445f"),1)); p.drawLine(0,int(mid),self.width(),int(mid))
+        p.setPen(QPen(self.color,1.4)); step=self.width()/max(1,len(self.values))
+        for i,v in enumerate(self.values):
+            h=max(1,float(v)*self.height()*.43); p.drawLine(int(i*step),int(mid-h),int(i*step),int(mid+h))
+
+class App(QMainWindow):
+    def __init__(self):
+        super().__init__(); self.setWindowTitle("Andalus Audio Cleaning"); self.resize(1120,740)
+        self.x=None; self.cleaned=None; self.sr=44100; self.job=None
+        self.ui()
+    def ui(self):
+        self.setStyleSheet(f"""
+        QWidget{{background:{NAVY};color:{WHITE};font-family:Segoe UI;font-size:13px}}
+        QGroupBox{{background:{PANEL};border:1px solid #1b3a59;border-radius:12px;margin-top:12px;padding:14px;font-weight:700;color:#b9d8f1}}
+        QGroupBox::title{{subcontrol-origin:margin;left:14px;padding:0 6px}}
+        QPushButton{{background:#102944;border:1px solid #244768;border-radius:8px;padding:11px;color:{WHITE};font-weight:600}}
+        QPushButton:hover{{border-color:{CYAN}}}
+        QPushButton#primary{{background:{BLUE};border:0}}
+        QComboBox{{background:#102944;border:1px solid #315475;border-radius:7px;padding:9px}}
+        QSlider::groove:horizontal{{height:5px;background:#29445f}}
+        QSlider::handle:horizontal{{background:{CYAN};width:15px;margin:-5px 0;border-radius:7px}}
+        QLabel#muted{{color:#91a8bf;font-size:11px}}
+        """)
+        root=QWidget(); self.setCentralWidget(root); v=QVBoxLayout(root); v.setContentsMargins(24,22,24,22)
+        head=QHBoxLayout(); brand=QVBoxLayout(); title=QLabel("ANDALUS  <span style='color:#43c5df'>AUDIO</span>"); title.setStyleSheet("font-size:26px;font-weight:800")
+        brand.addWidget(title); tagline=QLabel("CLEANING STUDIO  ·  Professional audio tools"); tagline.setObjectName("muted"); brand.addWidget(tagline)
+        head.addLayout(brand); head.addStretch(); op=QPushButton("＋  Open audio"); op.setObjectName("primary"); op.clicked.connect(self.open); head.addWidget(op); v.addLayout(head)
+        self.file=QLabel("No audio selected. Open a WAV, FLAC or OGG file."); self.file.setStyleSheet(f"background:{PANEL};padding:13px;border-radius:8px"); v.addWidget(self.file)
+        split=QSplitter(Qt.Orientation.Horizontal); left=QWidget(); ll=QVBoxLayout(left)
+        tools=QGroupBox("AUDIO TOOLS"); g=QVBoxLayout(tools); self.mode=QComboBox()
+        self.mode.addItems(["Noise removal","Wind removal","Audio enhancement","Old audio restoration","Vocal / music separation"]); g.addWidget(QLabel("Choose processing mode")); g.addWidget(self.mode)
+        self.strength_label=QLabel("Noise reduction strength · 50%"); g.addWidget(self.strength_label)
+        self.strength=QSlider(Qt.Orientation.Horizontal); self.strength.setRange(10,90); self.strength.setValue(50)
+        self.strength.valueChanged.connect(lambda n:self.strength_label.setText(f"Noise reduction strength · {n}%")); g.addWidget(self.strength)
+        run=QPushButton("✦  Clean audio"); run.setObjectName("primary"); run.clicked.connect(self.start); g.addWidget(run); self.run_btn=run; ll.addWidget(tools)
+        compare=QGroupBox("LISTEN & COMPARE"); cg=QVBoxLayout(compare); row=QHBoxLayout()
+        b=QPushButton("▶ Play original"); b.clicked.connect(lambda:self.play(self.x)); row.addWidget(b)
+        b=QPushButton("▶ Play cleaned"); b.clicked.connect(lambda:self.play(self.cleaned)); row.addWidget(b)
+        b=QPushButton("■ Stop"); b.clicked.connect(lambda:sd.stop()); row.addWidget(b); cg.addLayout(row)
+        export=QPushButton("↓ Export cleaned audio"); export.clicked.connect(self.export); cg.addWidget(export); ll.addWidget(compare); ll.addStretch()
+        right=QWidget(); rl=QVBoxLayout(right)
+        a=QGroupBox("01  ORIGINAL AUDIO"); al=QVBoxLayout(a); self.wa=Wave(CYAN); al.addWidget(self.wa); self.ai=QLabel("Waiting for audio"); self.ai.setObjectName("muted"); al.addWidget(self.ai); rl.addWidget(a)
+        c=QGroupBox("02  CLEANED AUDIO"); cl=QVBoxLayout(c); self.wc=Wave("#58d6a3"); cl.addWidget(self.wc); self.ci=QLabel("Processed waveform appears here"); self.ci.setObjectName("muted"); cl.addWidget(self.ci); rl.addWidget(c)
+        self.status=QLabel("Ready when you are."); self.status.setStyleSheet(f"color:{CYAN}"); rl.addWidget(self.status)
+        split.addWidget(left); split.addWidget(right); split.setSizes([380,680]); v.addWidget(split,1)
+        foot=QLabel("LOCAL PROCESSING  ·  Your recordings stay on this computer"); foot.setObjectName("muted"); foot.setAlignment(Qt.AlignmentFlag.AlignCenter); v.addWidget(foot)
+    def open(self):
+        path,_=QFileDialog.getOpenFileName(self,"Open audio","","Audio (*.wav *.flac *.ogg)")
+        if not path:return
+        try:
+            self.x,self.sr=load_audio(path); self.cleaned=None; self.path=path; self.wa.set_data(self.x); self.wc.set_data(None)
+            self.file.setText(f"{Path(path).name}   ·   {self.sr:,} Hz   ·   {len(self.x)/self.sr:.1f} seconds")
+            self.ai.setText(f"{len(self.x):,} samples · {self.x.shape[1]} channel(s)"); self.ci.setText("Waiting for processing")
+            self.status.setText("Audio loaded. Choose a tool and press Clean audio.")
+        except Exception as e: QMessageBox.critical(self,"Open failed",str(e))
+    def start(self):
+        if self.x is None: QMessageBox.information(self,"Open audio first","Please open an audio file."); return
+        if self.job and self.job.isRunning():return
+        self.run_btn.setEnabled(False); self.status.setText("Processing audio...")
+        self.job=Job(self.x.copy(),self.sr,self.mode.currentText(),self.strength.value())
+        self.job.success.connect(self.finished); self.job.error.connect(self.failed); self.job.start()
+    def finished(self,x,mode):
+        self.cleaned=x; self.wc.set_data(x); self.ci.setText(f"{len(x):,} samples · {mode}")
+        self.status.setText("Complete. Listen to both versions or export your cleaned audio."); self.run_btn.setEnabled(True)
+    def failed(self,msg):
+        self.status.setText("Processing could not finish."); self.run_btn.setEnabled(True); QMessageBox.warning(self,"Processing error",msg)
+    def play(self,x):
+        if x is None: QMessageBox.information(self,"No audio","This audio version is not ready."); return
+        try: sd.stop(); sd.play(x,self.sr); self.status.setText("Playing audio...")
+        except Exception as e: QMessageBox.warning(self,"Playback error",str(e))
+    def export(self):
+        if self.cleaned is None: QMessageBox.information(self,"Nothing to export","Clean an audio file first."); return
+        name=Path(getattr(self,"path","audio")).stem+"_cleaned.wav"
+        path,_=QFileDialog.getSaveFileName(self,"Export cleaned audio",name,"WAV (*.wav)")
+        if path:
+            if not path.lower().endswith(".wav"):path+=".wav"
+            try:
+                peak=float(np.max(np.abs(self.cleaned)))
+                y=self.cleaned*(.999/peak) if peak>.999 else self.cleaned
+                sf.write(path,y,self.sr,subtype="PCM_24"); QMessageBox.information(self,"Export complete","Saved to:\n"+path)
+            except Exception as e: QMessageBox.critical(self,"Export failed",str(e))
+    def closeEvent(self,event):
+        sd.stop()
+        if self.job and self.job.isRunning():self.job.wait(1500)
+        event.accept()
+
+if __name__=="__main__":
+    app=QApplication(sys.argv); app.setApplicationName("Andalus Audio Cleaning")
+    win=App(); win.show(); sys.exit(app.exec())
