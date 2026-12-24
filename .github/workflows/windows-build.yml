@@ -1,0 +1,32 @@
+name: Build Windows Installer
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Build executable
+        run: pyinstaller --clean --noconfirm --onefile --windowed --name AndalusAudioCleaning main.py
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+      - name: Build setup installer
+        run: iscc installer.iss
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Andalus-Audio-Cleaning-Windows-Setup
+          path: installer-output/Andalus-Audio-Cleaning-Setup.exe
+          if-no-files-found: error
+          retention-days: 30
