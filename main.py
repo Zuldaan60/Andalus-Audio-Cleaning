@@ -41,7 +41,7 @@ def enhance(x,sr):
     a=np.abs(y); y=np.sign(y)*np.where(a>.22,.22+(a-.22)*.42,a)
     return (y*min(1,.92/(np.max(np.abs(y))+1e-8))).astype(np.float32)
 
-def ai_denoise(x,sr):
+def ai_denoise(x,sr,strength=50):
     try:
         import torch
         from df.enhance import enhance as df_enhance, init_df
@@ -61,7 +61,7 @@ def ai_denoise(x,sr):
     width=min(map(len,channels))
     tensor=torch.from_numpy(np.stack([v[:width] for v in channels]).astype(np.float32))
     with torch.inference_mode():
-        cleaned=df_enhance(model,df_state,tensor,pad=True,atten_lim_db=24)
+        cleaned=df_enhance(model,df_state,tensor,pad=True,atten_lim_db=float(strength)*0.4)
     result=cleaned.detach().cpu().numpy().T.astype(np.float32)
     if target_sr != sr:
         from math import gcd
@@ -98,12 +98,15 @@ def separate_stems(x,sr):
     return vocal_data,str(instrumental)
 
 def process(x,sr,mode,strength):
-    if mode=="AI speech noise removal": return ai_denoise(x,sr)
-    if mode=="Noise removal": return denoise(hp(x,sr,100),sr,.7+strength/45)
-    if mode=="Wind removal": return denoise(hp(x,sr,150),sr,1.8)
-    if mode=="Audio enhancement": return enhance(x,sr)
+    level=float(np.clip(strength,0,100))/100.0
+    if mode=="AI speech noise removal": return ai_denoise(x,sr,strength)
+    if mode=="Noise removal": return denoise(hp(x,sr,100),sr,.35+level*2.8)
+    if mode=="Wind removal": return denoise(hp(x,sr,150),sr,.4+level*2.8)
+    if mode=="Audio enhancement":
+        polished=enhance(x,sr)
+        return ((1.0-level)*x+level*polished).astype(np.float32)
     if mode=="Old audio restoration":
-        y=denoise(x,sr,1.8); y=hp(y,sr,55)
+        y=denoise(x,sr,.4+level*2.8); y=hp(y,sr,55)
         for c in range(y.shape[1]):
             med=signal.medfilt(y[:,c],5)
             mask=np.abs(y[:,c]-med)>max(.035,float(np.std(y[:,c]))*5.5)
@@ -163,9 +166,13 @@ class App(QMainWindow):
         split=QSplitter(Qt.Orientation.Horizontal); left=QWidget(); ll=QVBoxLayout(left)
         tools=QGroupBox("AUDIO TOOLS"); g=QVBoxLayout(tools); self.mode=QComboBox()
         self.mode.addItems(["AI speech noise removal","Noise removal","Wind removal","Audio enhancement","Old audio restoration","Vocal / music separation"]); g.addWidget(QLabel("Choose processing mode")); g.addWidget(self.mode)
-        self.strength_label=QLabel("Noise reduction strength · 50%"); g.addWidget(self.strength_label)
-        self.strength=QSlider(Qt.Orientation.Horizontal); self.strength.setRange(10,90); self.strength.setValue(50)
-        self.strength.valueChanged.connect(lambda n:self.strength_label.setText(f"Noise reduction strength · {n}%")); g.addWidget(self.strength)
+        self.strength_label=QLabel("Filter level · 50%"); g.addWidget(self.strength_label)
+        self.strength=QSlider(Qt.Orientation.Horizontal); self.strength.setRange(0,100); self.strength.setValue(50)
+        self.strength.setToolTip("Choose how strongly Andalus processes your recording. Start at 30 to 50 percent, then compare.")
+        self.strength.valueChanged.connect(self.update_strength_label); g.addWidget(self.strength)
+        self.mode.currentTextChanged.connect(self.update_strength_label)
+        self.level_hint=QLabel("Balanced. Raise the level for more noise removal, or lower it to preserve more of your natural voice.")
+        self.level_hint.setObjectName("muted"); self.level_hint.setWordWrap(True); g.addWidget(self.level_hint)
         run=QPushButton("✦  Clean audio"); run.setObjectName("primary"); run.clicked.connect(self.start); g.addWidget(run); self.run_btn=run; ll.addWidget(tools)
         compare=QGroupBox("LISTEN & COMPARE"); cg=QVBoxLayout(compare); row=QHBoxLayout()
         b=QPushButton("▶ Play original"); b.clicked.connect(lambda:self.play(self.x)); row.addWidget(b)
@@ -180,6 +187,21 @@ class App(QMainWindow):
         self.status=QLabel("Ready when you are."); self.status.setStyleSheet(f"color:{CYAN}"); rl.addWidget(self.status)
         split.addWidget(left); split.addWidget(right); split.setSizes([380,680]); v.addWidget(split,1)
         foot=QLabel("LOCAL PROCESSING  ·  Your recordings stay on this computer"); foot.setObjectName("muted"); foot.setAlignment(Qt.AlignmentFlag.AlignCenter); v.addWidget(foot)
+    def update_strength_label(self,*args):
+        n=self.strength.value()
+        mode=self.mode.currentText()
+        if mode=="AI speech noise removal":
+            self.strength_label.setText(f"AI noise reduction · {n}%  ({n*.4:.0f} dB limit)")
+            self.level_hint.setText("Controls DeepFilterNet AI noise suppression. Lower levels preserve room tone and natural voice. Higher levels remove more background noise but risk voice artifacts.")
+        elif mode=="Audio enhancement":
+            self.strength_label.setText(f"Enhancement mix · {n}%")
+            self.level_hint.setText("Controls how much enhancement is mixed into the original recording. Lower levels keep the original tone.")
+        elif mode=="Vocal / music separation":
+            self.strength_label.setText("Separation level · AI model")
+            self.level_hint.setText("Demucs performs source separation with its trained model. This slider does not change the model's separation strength.")
+        else:
+            self.strength_label.setText(f"Filter strength · {n}%")
+            self.level_hint.setText("Controls noise reduction strength. Start around 30 to 50 percent, then listen and raise it only as needed.")
     def open(self):
         path,_=QFileDialog.getOpenFileName(self,"Open audio","","Audio (*.wav *.flac *.ogg)")
         if not path:return
