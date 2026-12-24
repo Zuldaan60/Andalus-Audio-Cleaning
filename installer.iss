@@ -1,7 +1,7 @@
 #define AppName "Andalus Audio Cleaning"
 #define AppVersion "1.0.0"
 [Setup]
-AppId={{A19B8B2E-1D2F-4B72-91A0-ANDALUSAUDIO01}
+AppId={{A19B8B2E-1D2F-4B72-91A0-A0D105010001}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppPublisher="Andalus"
