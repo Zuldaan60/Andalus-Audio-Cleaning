@@ -77,7 +77,7 @@ def separate_stems(x,sr):
     source=base/"source.wav"
     sf.write(str(source),x,sr)
     output=base/"output"
-    command=[sys.executable,"-m","demucs","--two-stems=vocals","-o",str(output),str(source)]
+    command=[sys.executable,"-m","demucs","--two-stems=vocals","-d","cpu","-o",str(output),str(source)]
     try:
         run=subprocess.run(command,capture_output=True,text=True,timeout=7200)
     except FileNotFoundError:
