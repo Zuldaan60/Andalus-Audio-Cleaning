@@ -28,7 +28,7 @@ def denoise(x,sr,strength=1.5):
         noise=np.percentile(mag[:,:nf],65,axis=1,keepdims=True)
         gain=np.clip(np.maximum(mag-noise*strength,mag*.08)/(mag+1e-8),.08,1)
         _,y=signal.istft(z*gain,sr,nperseg=n,noverlap=n*3//4)
-        out[:min(len(x),len(y)),c]=y[:len(x)]
+        m=min(len(x),len(y))\n        out[:m,c]=y[:m]
     return out
 
 def enhance(x,sr):
