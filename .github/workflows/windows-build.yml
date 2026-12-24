@@ -8,6 +8,7 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
+    timeout-minutes: 120
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -16,25 +17,34 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
-      - name: Install dependencies
+      - name: Install CPU AI runtime
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
+          pip install torch==2.5.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+      - name: Install app and AI dependencies
+        run: pip install -r requirements.txt
       - name: Validate Python source
         run: python -m compileall -q main.py
-      - name: Build executable
-        run: pyinstaller --clean --noconfirm --onefile --windowed --collect-all PySide6 --collect-all scipy --collect-all _sounddevice_data --name AndalusAudioCleaning main.py
+      - name: Validate AI imports
+        run: python -c "import torch, torchaudio, demucs, df, libdf; print('AI runtime imports OK')"
+      - name: Build AI-enabled executable
+        run: pyinstaller --clean --noconfirm --onefile --windowed --collect-all PySide6 --collect-all scipy --collect-all _sounddevice_data --collect-all torch --collect-all torchaudio --collect-all demucs --collect-all df --collect-all libdf --collect-all dora --collect-all julius --collect-all openunmix --name AndalusAudioCleaning main.py
       - name: Install Inno Setup
         run: choco install innosetup --no-progress -y
       - name: Build setup installer
         run: iscc installer.iss
       - name: Verify installer
+        shell: pwsh
         run: |
-          if (!(Test-Path "installer-output/Andalus-Audio-Cleaning-Setup.exe")) { throw "Installer output is missing" }
+          $setup = "installer-output/Andalus-Audio-Cleaning-Setup.exe"
+          if (!(Test-Path $setup)) { throw "Installer output is missing" }
+          $size = (Get-Item $setup).Length
+          if ($size -lt 100000000) { throw "AI-enabled installer is unexpectedly small ($size bytes)" }
+          Write-Host "Verified AI-enabled setup size: $size bytes"
       - name: Upload Windows installer
         uses: actions/upload-artifact@v4
         with:
-          name: Andalus-Audio-Cleaning-Windows-Setup
+          name: Andalus-Audio-Cleaning-AI-Windows-Setup
           path: installer-output/Andalus-Audio-Cleaning-Setup.exe
           if-no-files-found: error
           retention-days: 30
