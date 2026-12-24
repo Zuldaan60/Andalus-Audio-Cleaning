@@ -7,7 +7,7 @@ concurrency:
   group: andalus-audio-windows-build
   cancel-in-progress: true
 permissions:
-  contents: read
+  contents: write
 jobs:
   build:
     runs-on: windows-latest
@@ -51,3 +51,15 @@ jobs:
           path: installer-output/Andalus-Audio-Cleaning-Setup.exe
           if-no-files-found: error
           retention-days: 30
+      - name: Publish permanent GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Andalus Audio Cleaning AI, Latest
+          body: |
+            Permanent download for Andalus Audio Cleaning AI on Windows.
+            Download Andalus-Audio-Cleaning-Setup.exe below.
+            The installer includes the CPU AI runtimes. First-use model weights download when the AI feature is first used.
+          files: installer-output/Andalus-Audio-Cleaning-Setup.exe
+          make_latest: true
+          fail_on_unmatched_files: true
