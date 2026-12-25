@@ -167,140 +167,178 @@ class Wave(QWidget):
             h=max(1,float(v)*self.height()*.43); p.drawLine(int(i*step),int(mid-h),int(i*step),int(mid+h))
 
 class App(QMainWindow):
+    MODES=[
+        ("Nadiifinta codka AI","AI speech noise removal","AI ayaa codka hadalka ka saaraya buuqa gadaasha."),
+        ("Ka saar buuqa","Noise removal","Yaree buuqa joogtada ah ee gadaasha codka."),
+        ("Ka saar dabaysha","Wind removal","Yaree guuxa dabaysha ee makarafoonka."),
+        ("Hagaaji tayada codka","Audio enhancement","Hagaaji caddaynta iyo dheellitirka codka."),
+        ("Dib u soo celi cod duug ah","Old audio restoration","Nadiifi guuxa iyo dildilaaca duubista duugga ah."),
+        ("Kala saar codka iyo muusigga","Vocal / music separation","Kala saar codka qofka iyo muusigga.")
+    ]
     def __init__(self):
-        super().__init__(); self.setWindowTitle("Andalus Audio Cleaning"); self.resize(980,650); self.setMinimumSize(820,560)
-        self.x=None; self.cleaned=None; self.sr=44100; self.job=None; self.load_job=None; self.instrumental_path=None
+        super().__init__()
+        self.setWindowTitle("Andalus Audio Cleaning")
+        self.resize(1220,820); self.setMinimumSize(940,680)
+        self.x=None; self.cleaned=None; self.sr=44100; self.job=None; self.load_job=None; self.instrumental_path=None; self.path=None; self.dark=True
         self.ui()
     def ui(self):
+        self.apply_theme()
+        root=QWidget(); self.setCentralWidget(root)
+        outer=QHBoxLayout(root); outer.setContentsMargins(18,18,18,18); outer.setSpacing(16)
+        side=QFrame(); side.setObjectName("sidebar"); side.setFixedWidth(270)
+        sv=QVBoxLayout(side); sv.setContentsMargins(18,20,18,18); sv.setSpacing(12)
+        logo=QLabel("🎙️"); logo.setAlignment(Qt.AlignmentFlag.AlignCenter); logo.setObjectName("logo"); sv.addWidget(logo)
+        brand=QLabel("<b>Andalus</b><br><span style='color:#39dc72'>Audio Cleaning</span>"); brand.setAlignment(Qt.AlignmentFlag.AlignCenter); brand.setObjectName("brand"); sv.addWidget(brand)
+        tag=QLabel("Nadiifinta Codkaaga Si Xirfad Leh"); tag.setAlignment(Qt.AlignmentFlag.AlignCenter); tag.setWordWrap(True); tag.setObjectName("sideTag"); sv.addWidget(tag)
+        sv.addWidget(self.feature("Ka saar buuqa")); sv.addWidget(self.feature("Ka saar dabaysha")); sv.addWidget(self.feature("Hagaaji tayada codka")); sv.addWidget(self.feature("Kala saar codka iyo muusigga")); sv.addWidget(self.feature("Soo celi cod duug ah"))
+        sv.addStretch()
+        slogan=QLabel("⚡  Fudud  •  Degdeg  •  Nadiif"); slogan.setObjectName("slogan"); slogan.setAlignment(Qt.AlignmentFlag.AlignCenter); sv.addWidget(slogan)
+        privacy=QLabel("Codadkaagu kombiyuutarkaaga ayay ku sii jiraan."); privacy.setObjectName("small"); privacy.setWordWrap(True); privacy.setAlignment(Qt.AlignmentFlag.AlignCenter); sv.addWidget(privacy)
+        outer.addWidget(side)
+        main=QWidget(); mv=QVBoxLayout(main); mv.setContentsMargins(0,0,0,0); mv.setSpacing(12)
+        header=QHBoxLayout(); titles=QVBoxLayout()
+        title=QLabel("Andalus Audio Cleaning"); title.setObjectName("mainTitle")
+        sub=QLabel("Madasha nadiifinta iyo hagaajinta codka"); sub.setObjectName("muted")
+        titles.addWidget(title); titles.addWidget(sub); header.addLayout(titles); header.addStretch()
+        self.theme_btn=QPushButton("☀  Iftiinka"); self.theme_btn.setObjectName("themeButton"); self.theme_btn.clicked.connect(self.toggle_theme); header.addWidget(self.theme_btn); mv.addLayout(header)
+        upload=QFrame(); upload.setObjectName("upload"); uv=QHBoxLayout(upload); uv.setContentsMargins(18,14,18,14)
+        fc=QVBoxLayout(); self.file=QLabel("Dooro faylka codka aad rabto in la nadiifiyo"); self.file.setObjectName("uploadTitle")
+        self.file_detail=QLabel("Noocyada: WAV, FLAC, OGG, MP3 iyo M4A"); self.file_detail.setObjectName("muted")
+        fc.addWidget(self.file); fc.addWidget(self.file_detail); uv.addLayout(fc); uv.addStretch()
+        self.open_btn=QPushButton("📁  Dooro faylka"); self.open_btn.setObjectName("primary"); self.open_btn.clicked.connect(self.open); uv.addWidget(self.open_btn); mv.addWidget(upload)
+        panel=QFrame(); panel.setObjectName("panel"); pv=QVBoxLayout(panel); pv.setContentsMargins(16,14,16,14)
+        label=QLabel("⚙  Dooro hawsha aad rabto"); label.setObjectName("sectionTitle"); pv.addWidget(label)
+        grid=QGridLayout(); grid.setSpacing(8); self.mode_buttons=[]
+        for i,(name,mode,desc) in enumerate(self.MODES):
+            b=QPushButton(name); b.setObjectName("modeButton"); b.setCheckable(True); b.clicked.connect(lambda checked=False,n=i:self.choose_mode(n))
+            grid.addWidget(b,i//3,i%3); self.mode_buttons.append(b)
+        pv.addLayout(grid); self.mode_index=1; self.mode_buttons[1].setChecked(True)
+        self.mode_hint=QLabel(self.MODES[1][2]); self.mode_hint.setObjectName("muted"); pv.addWidget(self.mode_hint); mv.addWidget(panel)
+        sr=QHBoxLayout(); st=QLabel("Heerka nadiifinta:"); st.setObjectName("sectionTitle"); sr.addWidget(st)
+        self.strength=QSlider(Qt.Orientation.Horizontal); self.strength.setRange(0,100); self.strength.setValue(50); self.strength.valueChanged.connect(self.update_strength); sr.addWidget(self.strength,1)
+        self.percent=QLabel("50%"); self.percent.setObjectName("percent"); sr.addWidget(self.percent); mv.addLayout(sr)
+        self.hint=QLabel("50% waa heer bilow wanaagsan. Dhageyso natiijada kadibna hagaaji."); self.hint.setObjectName("muted"); mv.addWidget(self.hint)
+        waves=QGridLayout(); waves.setSpacing(10); waves.addWidget(self.wave_card("CODKA ASALKA AH","blue"),0,0); waves.addWidget(self.wave_card("CODKA LA NADIIFIYEY","green"),0,1); mv.addLayout(waves,1)
+        actions=QHBoxLayout(); actions.addStretch()
+        self.run_btn=QPushButton("✦  Bilow nadiifinta"); self.run_btn.setObjectName("success"); self.run_btn.clicked.connect(self.start); actions.addWidget(self.run_btn)
+        self.export_btn=QPushButton("⬇  Kaydi faylka"); self.export_btn.setObjectName("secondary"); self.export_btn.clicked.connect(self.export); actions.addWidget(self.export_btn)
+        self.export_instrumental_btn=QPushButton("Kaydi muusigga"); self.export_instrumental_btn.setObjectName("secondary"); self.export_instrumental_btn.clicked.connect(self.export_instrumental); self.export_instrumental_btn.setEnabled(False); actions.addWidget(self.export_instrumental_btn); actions.addStretch(); mv.addLayout(actions)
+        foot=QHBoxLayout(); self.status=QLabel("Diyaar ayaan u ahay in aan codkaaga nadiifiyo."); self.status.setObjectName("status"); foot.addWidget(self.status); foot.addStretch()
+        local=QLabel("✓  Xogtaadu kombiyuutarkaaga ayay ku jirtaa"); local.setObjectName("muted"); foot.addWidget(local); mv.addLayout(foot)
+        outer.addWidget(main,1); self.update_strength()
+    def feature(self,text):
+        w=QWidget(); h=QHBoxLayout(w); h.setContentsMargins(0,5,0,5)
+        tick=QLabel("✓"); tick.setObjectName("check"); lab=QLabel(text); lab.setObjectName("feature")
+        h.addWidget(tick); h.addWidget(lab); h.addStretch(); return w
+    def wave_card(self,title,kind):
+        card=QFrame(); card.setObjectName("waveCard"); v=QVBoxLayout(card); v.setContentsMargins(12,10,12,10)
+        lab=QLabel(title); lab.setObjectName("waveTitle"); v.addWidget(lab)
+        wave=Wave("#42bfe9" if kind=="blue" else "#38dc72"); wave.setMinimumHeight(112); v.addWidget(wave)
+        play=QPushButton("▶  Dhageyso"); play.setObjectName("playButton"); play.clicked.connect(lambda checked=False,k=kind:self.play(self.x if k=="blue" else self.cleaned)); v.addWidget(play)
+        if kind=="blue": self.wa=wave
+        else: self.wc=wave
+        return card
+    def apply_theme(self):
+        if self.dark: bg="#06172f"; panel="#102440"; side="#061b3c"; fg="#edf5ff"; muted="#a9bdd4"; border="#294568"
+        else: bg="#edf4fb"; panel="#ffffff"; side="#e0efff"; fg="#142b45"; muted="#536b83"; border="#c4d7e9"
         self.setStyleSheet(f"""
-        QWidget{{background:{NAVY};color:{WHITE};font-family:Segoe UI;font-size:13px}}
-        QGroupBox{{background:{PANEL};border:1px solid #1b3a59;border-radius:12px;margin-top:12px;padding:14px;font-weight:700;color:#b9d8f1}}
-        QGroupBox::title{{subcontrol-origin:margin;left:14px;padding:0 6px}}
-        QPushButton{{background:#102944;border:1px solid #244768;border-radius:8px;padding:11px;color:{WHITE};font-weight:600}}
-        QPushButton:hover{{border-color:{CYAN}}}
-        QPushButton#primary{{background:{BLUE};border:0}}
-        QComboBox{{background:#102944;border:1px solid #315475;border-radius:7px;padding:9px}}
-        QSlider::groove:horizontal{{height:5px;background:#29445f}}
-        QSlider::handle:horizontal{{background:{CYAN};width:15px;margin:-5px 0;border-radius:7px}}
-        QLabel#muted{{color:#91a8bf;font-size:11px}}
+        QWidget{{background:{bg};color:{fg};font-family:'Segoe UI';font-size:13px}}
+        QFrame#sidebar{{background:{side};border:1px solid {border};border-radius:18px}}
+        QFrame#panel,QFrame#waveCard{{background:{panel};border:1px solid {border};border-radius:13px}}
+        QFrame#upload{{background:{panel};border:1px dashed #4d85b9;border-radius:13px}}
+        QLabel#logo{{font-size:56px;padding:8px}} QLabel#brand{{font-size:26px;font-weight:800}}
+        QLabel#sideTag{{font-size:17px;font-weight:700;margin:12px 0}}
+        QLabel#feature{{font-size:14px;font-weight:600}} QLabel#check{{color:#39dc72;font-size:21px;font-weight:900}}
+        QLabel#slogan{{background:#087b48;color:white;padding:12px;border-radius:18px;font-weight:800}}
+        QLabel#small{{color:{muted};font-size:11px}} QLabel#mainTitle{{font-size:25px;font-weight:800}}
+        QLabel#uploadTitle{{font-size:16px;font-weight:700}} QLabel#sectionTitle{{font-size:15px;font-weight:800}}
+        QLabel#waveTitle{{font-size:13px;font-weight:800}} QLabel#muted{{color:{muted};font-size:12px}}
+        QLabel#percent{{background:{panel};border:1px solid {border};border-radius:8px;padding:8px 12px;font-size:16px;font-weight:800}}
+        QLabel#status{{color:#21b9e9;font-weight:700}}
+        QPushButton{{background:{panel};border:1px solid {border};border-radius:9px;padding:10px 13px;font-weight:700}}
+        QPushButton:hover{{border:1px solid #27bfe9}}
+        QPushButton#primary{{background:#0878ec;color:white;border:0;padding:13px 22px}}
+        QPushButton#success{{background:#079b50;color:white;border:0;padding:13px 24px}}
+        QPushButton#secondary{{background:{panel};padding:13px 22px}}
+        QPushButton#themeButton{{background:{panel};padding:9px 14px}}
+        QPushButton#modeButton{{min-height:48px;padding:8px;font-size:12px}}
+        QPushButton#modeButton:checked{{background:#0878ec;color:white;border:2px solid #37c7ff}}
+        QPushButton#playButton{{padding:7px 12px}}
+        QSlider::groove:horizontal{{height:7px;background:{border};border-radius:4px}}
+        QSlider::handle:horizontal{{background:#eaf6ff;width:20px;height:20px;margin:-7px 0;border-radius:10px;border:2px solid #1595f3}}
         """)
-        root=QWidget(); self.setCentralWidget(root); v=QVBoxLayout(root); v.setContentsMargins(24,22,24,22)
-        head=QHBoxLayout(); brand=QVBoxLayout(); title=QLabel("ANDALUS  <span style='color:#43c5df'>AUDIO</span>"); title.setStyleSheet("font-size:26px;font-weight:800")
-        brand.addWidget(title); tagline=QLabel("CLEANING STUDIO  ·  Professional audio tools"); tagline.setObjectName("muted"); brand.addWidget(tagline)
-        head.addLayout(brand); head.addStretch(); op=QPushButton("＋  Open audio"); op.setObjectName("primary"); op.clicked.connect(self.open); self.open_btn=op; head.addWidget(op); v.addLayout(head)
-        self.file=QLabel("No audio selected. Open a WAV, FLAC or OGG file."); self.file.setStyleSheet(f"background:{PANEL};padding:13px;border-radius:8px"); v.addWidget(self.file)
-        split=QSplitter(Qt.Orientation.Horizontal); left=QWidget(); ll=QVBoxLayout(left)
-        tools=QGroupBox("AUDIO TOOLS"); g=QVBoxLayout(tools); self.mode=QComboBox()
-        self.mode.addItems(["AI speech noise removal","Noise removal","Wind removal","Audio enhancement","Old audio restoration","Vocal / music separation"]); self.mode.setCurrentText("Noise removal"); g.addWidget(QLabel("Choose processing mode")); g.addWidget(self.mode)
-        self.strength_label=QLabel("Filter level · 50%"); g.addWidget(self.strength_label)
-        self.strength=QSlider(Qt.Orientation.Horizontal); self.strength.setRange(0,100); self.strength.setValue(50)
-        self.strength.setToolTip("Choose how strongly Andalus processes your recording. Start at 30 to 50 percent, then compare.")
-        self.strength.valueChanged.connect(self.update_strength_label); g.addWidget(self.strength)
-        self.mode.currentTextChanged.connect(self.update_strength_label)
-        self.level_hint=QLabel("Balanced. Raise the level for more noise removal, or lower it to preserve more of your natural voice.")
-        self.level_hint.setObjectName("muted"); self.level_hint.setWordWrap(True); g.addWidget(self.level_hint)
-        run=QPushButton("✦  Clean audio"); run.setObjectName("primary"); run.clicked.connect(self.start); g.addWidget(run); self.run_btn=run; ll.addWidget(tools)
-        compare=QGroupBox("LISTEN & COMPARE"); cg=QVBoxLayout(compare); row=QHBoxLayout()
-        b=QPushButton("▶ Play original"); b.clicked.connect(lambda:self.play(self.x)); row.addWidget(b)
-        b=QPushButton("▶ Play cleaned"); b.clicked.connect(lambda:self.play(self.cleaned)); row.addWidget(b)
-        b=QPushButton("■ Stop"); b.clicked.connect(lambda:sd.stop()); row.addWidget(b); cg.addLayout(row)
-        export=QPushButton("↓ Export cleaned audio"); export.clicked.connect(self.export); cg.addWidget(export)
-        self.export_instrumental_btn=QPushButton("↓ Export accompaniment stem"); self.export_instrumental_btn.clicked.connect(self.export_instrumental); self.export_instrumental_btn.setEnabled(False); cg.addWidget(self.export_instrumental_btn)
-        ll.addWidget(compare); ll.addStretch()
-        right=QWidget(); rl=QVBoxLayout(right)
-        a=QGroupBox("01  ORIGINAL AUDIO"); al=QVBoxLayout(a); self.wa=Wave(CYAN); al.addWidget(self.wa); self.ai=QLabel("Waiting for audio"); self.ai.setObjectName("muted"); al.addWidget(self.ai); rl.addWidget(a)
-        c=QGroupBox("02  CLEANED AUDIO"); cl=QVBoxLayout(c); self.wc=Wave("#58d6a3"); cl.addWidget(self.wc); self.ci=QLabel("Processed waveform appears here"); self.ci.setObjectName("muted"); cl.addWidget(self.ci); rl.addWidget(c)
-        self.status=QLabel("Ready when you are."); self.status.setStyleSheet(f"color:{CYAN}"); rl.addWidget(self.status)
-        split.addWidget(left); split.addWidget(right); split.setSizes([380,680]); v.addWidget(split,1)
-        foot=QLabel("LOCAL PROCESSING  ·  Your recordings stay on this computer"); foot.setObjectName("muted"); foot.setAlignment(Qt.AlignmentFlag.AlignCenter); v.addWidget(foot)
-    def update_strength_label(self,*args):
-        n=self.strength.value()
-        mode=self.mode.currentText()
-        if mode=="AI speech noise removal":
-            self.strength_label.setText(f"AI noise reduction · {n}%  ({n*.4:.0f} dB limit)")
-            self.level_hint.setText("Controls DeepFilterNet AI noise suppression. Lower levels preserve room tone and natural voice. Higher levels remove more background noise but risk voice artifacts.")
-        elif mode=="Audio enhancement":
-            self.strength_label.setText(f"Enhancement mix · {n}%")
-            self.level_hint.setText("Controls how much enhancement is mixed into the original recording. Lower levels keep the original tone.")
-        elif mode=="Vocal / music separation":
-            self.strength_label.setText("Separation level · AI model")
-            self.level_hint.setText("Demucs performs source separation with its trained model. This slider does not change the model's separation strength.")
-        else:
-            self.strength_label.setText(f"Filter strength · {n}%")
-            self.level_hint.setText("Controls noise reduction strength. Start around 30 to 50 percent, then listen and raise it only as needed.")
+        if hasattr(self,"theme_btn"): self.theme_btn.setText("☀  Iftiinka" if self.dark else "☾  Mugdiga")
+    def toggle_theme(self):
+        self.dark=not self.dark; self.apply_theme(); self.wa.update(); self.wc.update()
+    def choose_mode(self,i):
+        self.mode_index=i
+        for n,b in enumerate(self.mode_buttons): b.setChecked(n==i)
+        self.mode_hint.setText(self.MODES[i][2]); self.update_strength()
+    def update_strength(self,*args):
+        n=self.strength.value(); self.percent.setText(f"{n}%")
+        if self.MODES[self.mode_index][1]=="Vocal / music separation":
+            self.hint.setText("Kala saarista waxaa maamula AI-ga. Heerkan ma beddelo awoodda kala saarista.")
+        elif self.MODES[self.mode_index][1]=="Audio enhancement":
+            self.hint.setText("Heerkan ayaa go'aamiya inta hagaajin ah ee lagu darayo codka asalka ah.")
+        else: self.hint.setText("50% waa heer bilow wanaagsan. Dhageyso natiijada, kadibna kordhi ama yaree.")
     def open(self):
-        path,_=QFileDialog.getOpenFileName(self,"Open audio","","Audio (*.wav *.flac *.ogg)")
-        if not path:return
-        if self.load_job and self.load_job.isRunning():
-            return
-        self.open_btn.setEnabled(False)
-        self.file.setText(f"Loading {Path(path).name} in background...")
-        self.status.setText("Reading audio file. The window stays responsive.")
-        self.load_job=AudioLoadJob(path)
-        self.load_job.success.connect(self.loaded_audio)
-        self.load_job.error.connect(self.load_failed)
-        self.load_job.start()
+        path,_=QFileDialog.getOpenFileName(self,"Dooro faylka codka","","Faylasha codka (*.wav *.flac *.ogg *.mp3 *.m4a)")
+        if not path or (self.load_job and self.load_job.isRunning()): return
+        self.open_btn.setEnabled(False); self.file.setText("Faylka waa la furayaa..."); self.status.setText("Faylka codka ayaa la akhrinayaa. Fadlan sug.")
+        self.load_job=AudioLoadJob(path); self.load_job.success.connect(self.loaded_audio); self.load_job.error.connect(self.load_failed); self.load_job.start()
     def loaded_audio(self,x,sr,path):
-        self.x=x; self.sr=sr; self.cleaned=None; self.path=path
-        self.wa.set_data(self.x); self.wc.set_data(None)
-        self.file.setText(f"{Path(path).name}   ·   {self.sr:,} Hz   ·   {len(self.x)/self.sr:.1f} seconds")
-        self.ai.setText(f"{len(self.x):,} samples · {self.x.shape[1]} channel(s)"); self.ci.setText("Waiting for processing")
-        self.status.setText("Audio loaded. Choose a tool and press Clean audio.")
-        self.open_btn.setEnabled(True)
+        self.x=x; self.sr=sr; self.cleaned=None; self.path=path; self.instrumental_path=None
+        self.wa.set_data(x); self.wc.set_data(None); self.file.setText(Path(path).name)
+        self.file_detail.setText(f"Faylku waa diyaar  •  {sr:,} Hz  •  {len(x)/sr:.1f} ilbiriqsi  •  {x.shape[1]} kanaal")
+        self.status.setText("Codka waa la furay. Hadda dooro hawsha aad rabto.")
+        self.open_btn.setEnabled(True); self.export_instrumental_btn.setEnabled(False)
     def load_failed(self,msg):
-        self.file.setText("Could not load audio file.")
-        self.status.setText("Open another audio file.")
-        self.open_btn.setEnabled(True)
-        QMessageBox.critical(self,"Open failed",msg)
+        self.file.setText("Faylka lama furi karin."); self.status.setText("Dooro fayl kale."); self.open_btn.setEnabled(True)
+        QMessageBox.critical(self,"Furitaanka faylka wuu fashilmay",msg)
     def start(self):
-        if self.x is None: QMessageBox.information(self,"Open audio first","Please open an audio file."); return
-        if self.job and self.job.isRunning():return
-        self.run_btn.setEnabled(False); self.status.setText("Processing audio...")
-        self.job=Job(self.x.copy(),self.sr,self.mode.currentText(),self.strength.value())
-        self.job.success.connect(self.finished); self.job.error.connect(self.failed); self.job.start()
+        if self.x is None: QMessageBox.information(self,"Fayl ma jiro","Marka hore dooro faylka codka."); return
+        if self.job and self.job.isRunning(): return
+        mode=self.MODES[self.mode_index][1]; self.run_btn.setEnabled(False); self.status.setText("Codka waa la nadiifinayaa. Fadlan sug...")
+        self.job=Job(self.x.copy(),self.sr,mode,self.strength.value()); self.job.success.connect(self.finished); self.job.error.connect(self.failed); self.job.start()
     def finished(self,result,mode):
         if mode=="Vocal / music separation":
-            self.cleaned,self.instrumental_path=result
-            self.export_instrumental_btn.setEnabled(True)
-            self.ci.setText(f"{len(self.cleaned):,} samples · Separated vocal stem")
-            self.status.setText("Separation complete. Vocal stem is ready, and accompaniment stem is available to export.")
+            self.cleaned,self.instrumental_path=result; self.export_instrumental_btn.setEnabled(True)
+            self.status.setText("Kala saaristii way dhammaatay. Codka iyo muusigga waa diyaar.")
         else:
             self.cleaned=result; self.instrumental_path=None; self.export_instrumental_btn.setEnabled(False)
-            self.ci.setText(f"{len(result):,} samples · {mode}")
-            self.status.setText("Complete. Listen to both versions or export your cleaned audio.")
+            self.status.setText("Nadiifintii way dhammaatay. Dhageyso ama kaydi codka.")
         self.wc.set_data(self.cleaned); self.run_btn.setEnabled(True)
     def failed(self,msg):
-        self.status.setText("Processing could not finish."); self.run_btn.setEnabled(True); QMessageBox.warning(self,"Processing error",msg)
+        self.status.setText("Nadiifinta codka way fashilantay."); self.run_btn.setEnabled(True)
+        QMessageBox.warning(self,"Cilad ayaa dhacday",msg)
     def play(self,x):
-        if x is None: QMessageBox.information(self,"No audio","This audio version is not ready."); return
-        try: sd.stop(); sd.play(x,self.sr); self.status.setText("Playing audio...")
-        except Exception as e: QMessageBox.warning(self,"Playback error",str(e))
+        if x is None: QMessageBox.information(self,"Cod diyaar ma aha","Marka hore fur fayl cod ah oo samee nadiifinta."); return
+        try: sd.stop(); sd.play(x,self.sr); self.status.setText("Codka waa la ciyaarayaa...")
+        except Exception as e: QMessageBox.warning(self,"Cilad dhageysi",str(e))
     def export(self):
-        if self.cleaned is None: QMessageBox.information(self,"Nothing to export","Clean an audio file first."); return
-        name=Path(getattr(self,"path","audio")).stem+"_cleaned.wav"
-        path,_=QFileDialog.getSaveFileName(self,"Export cleaned audio",name,"WAV (*.wav)")
-        if path:
-            if not path.lower().endswith(".wav"):path+=".wav"
-            try:
-                peak=float(np.max(np.abs(self.cleaned)))
-                y=self.cleaned*(.999/peak) if peak>.999 else self.cleaned
-                sf.write(path,y,self.sr,subtype="PCM_24"); QMessageBox.information(self,"Export complete","Saved to:\n"+path)
-            except Exception as e: QMessageBox.critical(self,"Export failed",str(e))
-    def export_instrumental(self):
-        if not self.instrumental_path or not Path(self.instrumental_path).exists():
-            QMessageBox.information(self,"No accompaniment stem","Run Vocal / music separation first."); return
-        path,_=QFileDialog.getSaveFileName(self,"Export accompaniment","Andalus_Accompaniment.wav","WAV (*.wav)")
+        if self.cleaned is None: QMessageBox.information(self,"Wax la kaydinayo ma jiro","Marka hore nadiifi codka."); return
+        name=Path(self.path or "cod").stem+"_la_nadiifiyey.wav"
+        path,_=QFileDialog.getSaveFileName(self,"Kaydi codka la nadiifiyey",name,"Faylka WAV (*.wav)")
         if path:
             if not path.lower().endswith(".wav"): path+=".wav"
             try:
-                import shutil
-                shutil.copy2(self.instrumental_path,path)
-                QMessageBox.information(self,"Export complete","Accompaniment saved to:\\n"+path)
-            except Exception as e: QMessageBox.critical(self,"Export failed",str(e))
+                peak=float(np.max(np.abs(self.cleaned))); y=self.cleaned*(.999/peak) if peak>.999 else self.cleaned
+                sf.write(path,y,self.sr,subtype="PCM_24"); QMessageBox.information(self,"Kaydintu way guulaysatay","Codka waxaa lagu kaydiyey:\\n"+path)
+            except Exception as e: QMessageBox.critical(self,"Kaydintu way fashilantay",str(e))
+    def export_instrumental(self):
+        if not self.instrumental_path or not Path(self.instrumental_path).exists():
+            QMessageBox.information(self,"Muusig ma jiro","Marka hore kala saar codka iyo muusigga."); return
+        path,_=QFileDialog.getSaveFileName(self,"Kaydi muusigga","Muusig_keliya.wav","Faylka WAV (*.wav)")
+        if path:
+            if not path.lower().endswith(".wav"): path+=".wav"
+            try:
+                import shutil; shutil.copy2(self.instrumental_path,path)
+                QMessageBox.information(self,"Kaydintu way guulaysatay","Muusigga waxaa lagu kaydiyey:\\n"+path)
+            except Exception as e: QMessageBox.critical(self,"Kaydintu way fashilantay",str(e))
     def closeEvent(self,event):
         sd.stop()
-        if self.job and self.job.isRunning():self.job.wait(1500)
-        if self.load_job and self.load_job.isRunning():self.load_job.wait(1500)
+        if self.job and self.job.isRunning(): self.job.wait(1500)
+        if self.load_job and self.load_job.isRunning(): self.load_job.wait(1500)
         event.accept()
 
 if __name__=="__main__":
