@@ -241,7 +241,9 @@ class App(QMainWindow):
         self.export_instrumental_btn=QPushButton("Kaydi muusigga"); self.export_instrumental_btn.setObjectName("secondary"); self.export_instrumental_btn.clicked.connect(self.export_instrumental); self.export_instrumental_btn.setEnabled(False); actions.addWidget(self.export_instrumental_btn); actions.addStretch(); mv.addLayout(actions)
         foot=QHBoxLayout(); self.status=QLabel("Diyaar ayaan u ahay in aan codkaaga nadiifiyo."); self.status.setObjectName("status"); foot.addWidget(self.status); foot.addStretch()
         local=QLabel("✓  Xogtaadu kombiyuutarkaaga ayay ku jirtaa"); local.setObjectName("muted"); foot.addWidget(local); mv.addLayout(foot)
-        main.setMinimumHeight(900)\n        scroll=QScrollArea(); scroll.setWidgetResizable(True); scroll.setFrameShape(QFrame.Shape.NoFrame); scroll.setWidget(main)\n        outer.addWidget(scroll,1); self.update_strength()
+        main.setMinimumHeight(900)
+        scroll=QScrollArea(); scroll.setWidgetResizable(True); scroll.setFrameShape(QFrame.Shape.NoFrame); scroll.setWidget(main)
+        outer.addWidget(scroll,1); self.update_strength()
     def feature(self,text):
         w=QWidget(); h=QHBoxLayout(w); h.setContentsMargins(0,5,0,5)
         tick=QLabel("✓"); tick.setObjectName("check"); lab=QLabel(text); lab.setObjectName("feature")
