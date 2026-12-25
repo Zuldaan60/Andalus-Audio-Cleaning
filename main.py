@@ -6,7 +6,7 @@ import numpy as np
 import soundfile as sf
 import sounddevice as sd
 import os
-from PySide6.QtCore import Qt, QThread, Signal
+from PySide6.QtCore import Qt, QThread, Signal, QTimer
 from PySide6.QtGui import QPainter, QPen, QColor, QIcon
 from PySide6.QtWidgets import *
 
@@ -196,6 +196,7 @@ class App(QMainWindow):
         self.setWindowTitle("Andalus Audio Cleaning")
         self.resize(1280,760); self.setMinimumSize(900,620)
         self.x=None; self.cleaned=None; self.sr=44100; self.job=None; self.load_job=None; self.instrumental_path=None; self.path=None; self.dark=True
+        self.play_stream=None; self.play_buffer=None; self.play_pos=0; self.play_btn=None; self.play_timer=QTimer(self); self.play_timer.setInterval(150); self.play_timer.timeout.connect(self.check_playback)
         self.ui()
     def ui(self):
         self.apply_theme()
@@ -250,7 +251,9 @@ class App(QMainWindow):
         card=QFrame(); card.setObjectName("waveCard"); v=QVBoxLayout(card); v.setContentsMargins(12,10,12,10)
         lab=QLabel(title); lab.setObjectName("waveTitle"); v.addWidget(lab)
         wave=Wave("#42bfe9" if kind=="blue" else "#38dc72"); wave.setMinimumHeight(68); wave.setMaximumHeight(76); v.addWidget(wave)
-        play=QPushButton("▶  Dhageyso"); play.setObjectName("playButton"); play.clicked.connect(lambda checked=False,k=kind:self.play(self.x if k=="blue" else self.cleaned)); v.addWidget(play)
+        play=QPushButton("▶  Daar codka"); play.setObjectName("playButton"); play.clicked.connect(lambda checked=False,k=kind:self.toggle_play(k)); v.addWidget(play)
+        if kind=="blue": self.original_play_btn=play
+        else: self.cleaned_play_btn=play
         if kind=="blue": self.wa=wave
         else: self.wc=wave
         return card
@@ -279,7 +282,7 @@ class App(QMainWindow):
         QPushButton#themeButton{{background:{panel};padding:9px 14px}}
         QPushButton#modeButton{{min-height:54px;padding:8px 12px;font-size:12px}}
         QPushButton#modeButton:checked{{background:#0878ec;color:white;border:2px solid #37c7ff}}
-        QPushButton#playButton{{padding:7px 12px}}
+        QPushButton#playButton{{padding:8px 12px;min-height:34px}}
         QSlider::groove:horizontal{{height:7px;background:{border};border-radius:4px}}
         QSlider::handle:horizontal{{background:#eaf6ff;width:20px;height:20px;margin:-7px 0;border-radius:10px;border:2px solid #1595f3}}
         """)
@@ -327,10 +330,57 @@ class App(QMainWindow):
     def failed(self,msg):
         self.status.setText("Nadiifinta codka way fashilantay."); self.run_btn.setEnabled(True)
         QMessageBox.warning(self,"Cilad ayaa dhacday",msg)
-    def play(self,x):
-        if x is None: QMessageBox.information(self,"Cod diyaar ma aha","Marka hore fur fayl cod ah oo samee nadiifinta."); return
-        try: sd.stop(); sd.play(x,self.sr); self.status.setText("Tani waa natiijada codka la hagaajiyey" if x is self.cleaned else "Codka asalka ah ayaa la ciyaarayaa")
-        except Exception as e: QMessageBox.warning(self,"Cilad dhageysi",str(e))
+    def stop_playback(self):
+        try:
+            if self.play_stream is not None:
+                self.play_stream.stop(); self.play_stream.close()
+        except Exception: pass
+        self.play_stream=None; self.play_buffer=None; self.play_pos=0
+        if self.play_btn is not None: self.play_btn.setText("▶  Daar codka")
+        self.play_btn=None; self.play_timer.stop()
+    def check_playback(self):
+        if self.play_stream is not None and not self.play_stream.active:
+            try: self.play_stream.close()
+            except Exception: pass
+            self.play_stream=None; self.play_buffer=None; self.play_pos=0
+            if self.play_btn is not None: self.play_btn.setText("▶  Daar codka")
+            self.play_btn=None; self.play_timer.stop()
+    def toggle_play(self,kind):
+        button=self.original_play_btn if kind=="blue" else self.cleaned_play_btn
+        data=self.x if kind=="blue" else self.cleaned
+        if data is None:
+            QMessageBox.information(self,"Cod diyaar ma aha","Marka hore soo geli codka. Natiijada la hagaajiyeyna samee nadiifinta.")
+            return
+        if self.play_btn is button and self.play_stream is not None and self.play_stream.active:
+            try: self.play_stream.stop(); self.play_stream.close()
+            except Exception: pass
+            self.play_stream=None; button.setText("▶  Sii wad"); self.play_timer.stop()
+            self.status.setText("Dhageysiga waa la hakiyey. Riix Sii wad si aad u sii maqasho.")
+            return
+        if self.play_stream is not None: self.stop_playback()
+        if self.play_buffer is None or self.play_btn is not button:
+            self.play_buffer=np.asarray(data,dtype=np.float32)
+            self.play_pos=0
+        self.play_btn=button
+        buffer=self.play_buffer
+        position=[self.play_pos]
+        def callback(outdata,frames,time_info,status):
+            start=position[0]; end=min(start+frames,len(buffer))
+            count=end-start
+            outdata.fill(0)
+            if count>0: outdata[:count]=buffer[start:end]
+            position[0]=end
+            self.play_pos=end
+            if end>=len(buffer): raise sd.CallbackStop
+        try:
+            self.play_stream=sd.OutputStream(samplerate=self.sr,channels=buffer.shape[1],dtype="float32",callback=callback)
+            self.play_stream.start()
+            button.setText("⏸  Hakad geli")
+            self.status.setText("Tani waa natiijada codka la hagaajiyey" if kind=="green" else "Codka asalka ah ayaa la ciyaarayaa")
+            self.play_timer.start()
+        except Exception as e:
+            self.stop_playback()
+            QMessageBox.warning(self,"Cilad dhageysi",str(e))
     def export(self):
         if self.cleaned is None: QMessageBox.information(self,"Wax la kaydinayo ma jiro","Marka hore nadiifi codka."); return
         name=Path(self.path or "cod").stem+"_la_nadiifiyey.wav"
