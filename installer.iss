@@ -10,17 +10,17 @@ DefaultGroupName={#AppName}
 OutputDir=installer-output
 OutputBaseFilename=Andalus-Audio-Cleaning-Setup
 SetupIconFile=assets\andalus.ico
-UninstallDisplayIcon={app}\AndalusAudioCleaning.exe
+UninstallDisplayIcon={app}\andalus.ico
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
 ArchitecturesInstallIn64BitMode=x64
 [Files]
-Source: "assets\\andalus.ico"; DestDir: "{app}"; Flags: ignoreversion
+Source: "assets\andalus.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "dist\AndalusAudioCleaning\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 [Icons]
-Name: "{group}\Andalus Audio Cleaning"; Filename: "{app}\AndalusAudioCleaning.exe"; IconFilename: "{app}\AndalusAudioCleaning.exe"
-Name: "{autodesktop}\Andalus Audio Cleaning"; Filename: "{app}\AndalusAudioCleaning.exe"; IconFilename: "{app}\AndalusAudioCleaning.exe"; Tasks: desktopicon
+Name: "{group}\Andalus Audio Cleaning"; Filename: "{app}\AndalusAudioCleaning.exe"; IconFilename: "{app}\andalus.ico"; IconIndex: 0
+Name: "{autodesktop}\Andalus Audio Cleaning"; Filename: "{app}\AndalusAudioCleaning.exe"; IconFilename: "{app}\andalus.ico"; IconIndex: 0; Tasks: desktopicon
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional shortcuts:"
 [Run]
