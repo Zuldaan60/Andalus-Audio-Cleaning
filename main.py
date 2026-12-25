@@ -194,7 +194,7 @@ class App(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Andalus Audio Cleaning")
-        self.resize(1360,900); self.setMinimumSize(1120,780)
+        self.resize(1500,900); self.setMinimumSize(1280,820)
         self.x=None; self.cleaned=None; self.sr=44100; self.job=None; self.load_job=None; self.instrumental_path=None; self.path=None; self.dark=True
         self.play_stream=None; self.play_buffer=None; self.play_pos=0; self.play_btn=None; self.play_timer=QTimer(self); self.play_timer.setInterval(150); self.play_timer.timeout.connect(self.check_playback)
         self.ui()
@@ -225,16 +225,17 @@ class App(QMainWindow):
         self.open_btn=QPushButton("📁  Soo gali codka"); self.open_btn.setObjectName("primary"); self.open_btn.clicked.connect(self.open); uv.addWidget(self.open_btn); mv.addWidget(upload)
         panel=QFrame(); panel.setObjectName("panel"); pv=QVBoxLayout(panel); pv.setContentsMargins(14,12,14,12); pv.setSpacing(10)
         label=QLabel("⚙  Dooro hawsha aad rabto"); label.setObjectName("sectionTitle"); pv.addWidget(label)
-        grid=QGridLayout(); grid.setHorizontalSpacing(12); grid.setVerticalSpacing(12); self.mode_buttons=[]
+        options_row=QHBoxLayout(); options_row.setSpacing(8); self.mode_buttons=[]
         for i,(name,mode,desc) in enumerate(self.MODES):
-            tile=QFrame(); tile.setObjectName("modeTile")
-            tile_layout=QVBoxLayout(tile); tile_layout.setContentsMargins(7,7,7,7); tile_layout.setSpacing(3)
-            b=QPushButton(name); b.setObjectName("modeButton"); b.setCheckable(True); b.setToolTip(desc); b.setMinimumHeight(38); b.setSizePolicy(QSizePolicy.Policy.Expanding,QSizePolicy.Policy.Fixed)
+            tile=QFrame(); tile.setObjectName("modeTile"); tile.setMinimumHeight(112)
+            tile_layout=QVBoxLayout(tile); tile_layout.setContentsMargins(5,7,5,7); tile_layout.setSpacing(5)
+            b=QPushButton(name); b.setObjectName("modeButton"); b.setCheckable(True); b.setToolTip(desc); b.setMinimumHeight(44); b.setSizePolicy(QSizePolicy.Policy.Expanding,QSizePolicy.Policy.Expanding)
             b.clicked.connect(lambda checked=False,n=i:self.choose_mode(n))
-            description=QLabel(desc); description.setObjectName("modeDescription"); description.setWordWrap(True); description.setAlignment(Qt.AlignmentFlag.AlignLeft|Qt.AlignmentFlag.AlignVCenter); description.setMinimumHeight(32)
-            tile_layout.addWidget(b); tile_layout.addWidget(description)
-            grid.addWidget(tile,i//2,i%2); self.mode_buttons.append(b)
-        pv.addLayout(grid); self.mode_index=1; self.mode_buttons[1].setChecked(True)
+            description=QLabel(desc); description.setObjectName("modeDescription"); description.setWordWrap(True); description.setAlignment(Qt.AlignmentFlag.AlignHCenter|Qt.AlignmentFlag.AlignVCenter); description.setMinimumHeight(42)
+            tile_layout.addWidget(b); tile_layout.addWidget(description,1)
+            options_row.addWidget(tile,1)
+            self.mode_buttons.append(b)
+        pv.addLayout(options_row); panel.setMinimumHeight(155); self.mode_index=1; self.mode_buttons[1].setChecked(True)
         mv.addWidget(panel)
         sr=QHBoxLayout(); st=QLabel("Heerka nadiifinta:"); st.setObjectName("sectionTitle"); sr.addWidget(st)
         self.strength=QSlider(Qt.Orientation.Horizontal); self.strength.setRange(0,100); self.strength.setValue(50); self.strength.setMinimumHeight(58); self.strength.setTracking(True); self.strength.valueChanged.connect(self.update_strength); sr.setContentsMargins(2,10,2,10); sr.setSpacing(12); sr.addWidget(self.strength,1)
@@ -272,7 +273,7 @@ class App(QMainWindow):
         QFrame#upload{{background:{panel};border:1px dashed #4d85b9;border-radius:13px}}
         QLabel#logo{{font-size:42px;padding:2px}} QLabel#brand{{font-size:22px;font-weight:800}}
         QLabel#sideTag{{font-size:14px;font-weight:700;margin:4px 0}}
-        QLabel#feature{{font-size:12px;font-weight:600}}\n        QFrame#modeTile{{background:{panel};border:1px solid {border};border-radius:10px}}\n        QLabel#modeDescription{{background:transparent;color:{muted};font-size:11px;padding:1px 5px}} QLabel#check{{color:#39dc72;font-size:21px;font-weight:900}}
+        QLabel#feature{{font-size:12px;font-weight:600}}\n        QFrame#modeTile{{background:{panel};border:1px solid {border};border-radius:10px;min-width:0}}\n        QLabel#modeDescription{{background:transparent;color:{fg};font-size:10px;padding:2px 3px;min-width:0}} QLabel#check{{color:#39dc72;font-size:21px;font-weight:900}}
         QLabel#slogan{{background:#087b48;color:white;padding:8px;border-radius:16px;font-weight:800}}
         QLabel#small{{color:{muted};font-size:11px}} QLabel#mainTitle{{font-size:25px;font-weight:800}}
         QLabel#uploadTitle{{font-size:16px;font-weight:700}} QLabel#sectionTitle{{font-size:15px;font-weight:800}}
@@ -285,7 +286,7 @@ class App(QMainWindow):
         QPushButton#success{{background:#079b50;color:white;border:0;padding:13px 24px}}
         QPushButton#secondary{{background:{panel};padding:13px 22px}}
         QPushButton#themeButton{{background:{panel};padding:9px 14px}}
-        QPushButton#modeButton{{min-height:38px;padding:8px 9px;font-size:12px;text-align:left}}
+        QPushButton#modeButton{{min-height:44px;padding:6px 4px;font-size:11px;text-align:center;white-space:normal}}
         QPushButton#modeButton:checked{{background:#0878ec;color:white;border:2px solid #37c7ff}}
         QPushButton#playButton{{padding:8px 12px;min-height:34px}}
         QSlider{{min-height:58px;padding:10px 0}} QSlider::groove:horizontal{{height:8px;background:{border};border-radius:4px}}
