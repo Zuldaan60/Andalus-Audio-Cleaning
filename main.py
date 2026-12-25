@@ -117,6 +117,17 @@ def process(x,sr,mode,strength):
         return separate_stems(x,sr)
     return x.copy()
 
+class AudioLoadJob(QThread):
+    success=Signal(object,int,str); error=Signal(str)
+    def __init__(self,path):
+        super().__init__(); self.path=path
+    def run(self):
+        try:
+            x,sr=load_audio(self.path)
+            self.success.emit(x,sr,self.path)
+        except Exception as e:
+            self.error.emit(str(e))
+
 class Job(QThread):
     success=Signal(object,str); error=Signal(str)
     def __init__(self,x,sr,mode,strength):
@@ -162,7 +173,7 @@ class App(QMainWindow):
         root=QWidget(); self.setCentralWidget(root); v=QVBoxLayout(root); v.setContentsMargins(24,22,24,22)
         head=QHBoxLayout(); brand=QVBoxLayout(); title=QLabel("ANDALUS  <span style='color:#43c5df'>AUDIO</span>"); title.setStyleSheet("font-size:26px;font-weight:800")
         brand.addWidget(title); tagline=QLabel("CLEANING STUDIO  ·  Professional audio tools"); tagline.setObjectName("muted"); brand.addWidget(tagline)
-        head.addLayout(brand); head.addStretch(); op=QPushButton("＋  Open audio"); op.setObjectName("primary"); op.clicked.connect(self.open); head.addWidget(op); v.addLayout(head)
+        head.addLayout(brand); head.addStretch(); op=QPushButton("＋  Open audio"); op.setObjectName("primary"); op.clicked.connect(self.open); self.open_btn=op; head.addWidget(op); v.addLayout(head)
         self.file=QLabel("No audio selected. Open a WAV, FLAC or OGG file."); self.file.setStyleSheet(f"background:{PANEL};padding:13px;border-radius:8px"); v.addWidget(self.file)
         split=QSplitter(Qt.Orientation.Horizontal); left=QWidget(); ll=QVBoxLayout(left)
         tools=QGroupBox("AUDIO TOOLS"); g=QVBoxLayout(tools); self.mode=QComboBox()
@@ -206,12 +217,27 @@ class App(QMainWindow):
     def open(self):
         path,_=QFileDialog.getOpenFileName(self,"Open audio","","Audio (*.wav *.flac *.ogg)")
         if not path:return
-        try:
-            self.x,self.sr=load_audio(path); self.cleaned=None; self.path=path; self.wa.set_data(self.x); self.wc.set_data(None)
-            self.file.setText(f"{Path(path).name}   ·   {self.sr:,} Hz   ·   {len(self.x)/self.sr:.1f} seconds")
-            self.ai.setText(f"{len(self.x):,} samples · {self.x.shape[1]} channel(s)"); self.ci.setText("Waiting for processing")
-            self.status.setText("Audio loaded. Choose a tool and press Clean audio.")
-        except Exception as e: QMessageBox.critical(self,"Open failed",str(e))
+        if self.load_job and self.load_job.isRunning():
+            return
+        self.open_btn.setEnabled(False)
+        self.file.setText(f"Loading {Path(path).name} in background...")
+        self.status.setText("Reading audio file. The window stays responsive.")
+        self.load_job=AudioLoadJob(path)
+        self.load_job.success.connect(self.loaded_audio)
+        self.load_job.error.connect(self.load_failed)
+        self.load_job.start()
+    def loaded_audio(self,x,sr,path):
+        self.x=x; self.sr=sr; self.cleaned=None; self.path=path
+        self.wa.set_data(self.x); self.wc.set_data(None)
+        self.file.setText(f"{Path(path).name}   ·   {self.sr:,} Hz   ·   {len(self.x)/self.sr:.1f} seconds")
+        self.ai.setText(f"{len(self.x):,} samples · {self.x.shape[1]} channel(s)"); self.ci.setText("Waiting for processing")
+        self.status.setText("Audio loaded. Choose a tool and press Clean audio.")
+        self.open_btn.setEnabled(True)
+    def load_failed(self,msg):
+        self.file.setText("Could not load audio file.")
+        self.status.setText("Open another audio file.")
+        self.open_btn.setEnabled(True)
+        QMessageBox.critical(self,"Open failed",msg)
     def start(self):
         if self.x is None: QMessageBox.information(self,"Open audio first","Please open an audio file."); return
         if self.job and self.job.isRunning():return
@@ -260,6 +286,7 @@ class App(QMainWindow):
     def closeEvent(self,event):
         sd.stop()
         if self.job and self.job.isRunning():self.job.wait(1500)
+        if self.load_job and self.load_job.isRunning():self.load_job.wait(1500)
         event.accept()
 
 if __name__=="__main__":
