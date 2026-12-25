@@ -5,10 +5,12 @@ from pathlib import Path
 import numpy as np
 import soundfile as sf
 import sounddevice as sd
-from scipy import signal
+import os
 from PySide6.QtCore import Qt, QThread, Signal
 from PySide6.QtGui import QPainter, QPen, QColor
 from PySide6.QtWidgets import *
+
+_DF_CACHE = None
 
 NAVY="#071426"; PANEL="#0d2038"; BLUE="#2878d0"; CYAN="#43c5df"; WHITE="#e8f1fa"
 
@@ -18,10 +20,12 @@ def load_audio(path):
     return x,sr
 
 def hp(x,sr,cutoff=90):
+    from scipy import signal
     sos=signal.butter(3,min(cutoff,sr*.44),btype="highpass",fs=sr,output="sos")
     return signal.sosfiltfilt(sos,x,axis=0).astype(np.float32)
 
 def denoise(x,sr,strength=1.5):
+    from scipy import signal
     n=2048 if len(x)>2048 else max(256,2**int(np.floor(np.log2(max(256,len(x))))))
     out=np.zeros_like(x)
     for c in range(x.shape[1]):
@@ -35,6 +39,7 @@ def denoise(x,sr,strength=1.5):
     return out
 
 def enhance(x,sr):
+    from scipy import signal
     y=hp(x,sr,75)
     sos=signal.butter(2,[140,min(6500,sr*.42)],btype="bandpass",fs=sr,output="sos")
     y=.72*y+.28*signal.sosfiltfilt(sos,y,axis=0)
@@ -42,13 +47,17 @@ def enhance(x,sr):
     return (y*min(1,.92/(np.max(np.abs(y))+1e-8))).astype(np.float32)
 
 def ai_denoise(x,sr,strength=50):
+    global _DF_CACHE
     try:
         import torch
         from df.enhance import enhance as df_enhance, init_df
         from scipy.signal import resample_poly
     except Exception as e:
         raise RuntimeError("AI speech cleanup is not installed in this build. Reinstall the complete AI-enabled setup. Details: "+str(e))
-    model, df_state, _, _ = init_df(default_model="DeepFilterNet2", log_file=None)
+    if _DF_CACHE is None:
+        torch.set_num_threads(max(1, min(4, (os.cpu_count() or 2) // 2)))
+        _DF_CACHE = init_df(default_model="DeepFilterNet2", log_file=None)[:2]
+    model, df_state = _DF_CACHE
     target_sr = int(df_state.sr())
     channels = []
     for ch in range(x.shape[1]):
