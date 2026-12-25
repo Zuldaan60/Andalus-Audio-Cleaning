@@ -15,8 +15,17 @@ _DF_CACHE = None
 NAVY="#071426"; PANEL="#0d2038"; BLUE="#2878d0"; CYAN="#43c5df"; WHITE="#e8f1fa"
 
 def load_audio(path):
-    x, sr = sf.read(path, dtype="float32", always_2d=True)
-    if x.shape[1] > 2: x=x[:,:2]
+    suffix=Path(path).suffix.lower()
+    if suffix==".mp3":
+        try:
+            import miniaudio
+            decoded=miniaudio.decode_file(path,output_format=miniaudio.SampleFormat.FLOAT32,nchannels=2)
+            x=np.asarray(decoded.samples,dtype=np.float32).reshape(-1,decoded.nchannels)
+            return x,int(decoded.sample_rate)
+        except Exception as e:
+            raise RuntimeError("Faylka MP3 lama akhrin karin. Dib u rakib barnaamijka cusub. "+str(e))
+    x,sr=sf.read(path,dtype="float32",always_2d=True)
+    if x.shape[1]>2: x=x[:,:2]
     return x,sr
 
 def hp(x,sr,cutoff=90):
@@ -114,9 +123,15 @@ def separate_stems(x,sr):
 def process(x,sr,mode,strength):
     from scipy import signal
     level=float(np.clip(strength,0,100))/100.0
-    if mode=="AI speech noise removal": return ai_denoise(x,sr,strength)
-    if mode=="Noise removal": return denoise(hp(x,sr,100),sr,.35+level*2.8)
-    if mode=="Wind removal": return denoise(hp(x,sr,150),sr,.4+level*2.8)
+    if mode=="AI speech noise removal":
+        cleaned=ai_denoise(x,sr,100)
+        return ((1.0-level)*x+level*cleaned).astype(np.float32)
+    if mode=="Noise removal":
+        cleaned=denoise(hp(x,sr,100),sr,.35+level*2.8)
+        return ((1.0-level)*x+level*cleaned).astype(np.float32)
+    if mode=="Wind removal":
+        cleaned=denoise(hp(x,sr,150),sr,.4+level*2.8)
+        return ((1.0-level)*x+level*cleaned).astype(np.float32)
     if mode=="Audio enhancement":
         polished=enhance(x,sr)
         return ((1.0-level)*x+level*polished).astype(np.float32)
@@ -126,7 +141,8 @@ def process(x,sr,mode,strength):
             med=signal.medfilt(y[:,c],5)
             mask=np.abs(y[:,c]-med)>max(.035,float(np.std(y[:,c]))*5.5)
             y[mask,c]=med[mask]
-        return enhance(y,sr)
+        restored=enhance(y,sr)
+        return ((1.0-level)*x+level*restored).astype(np.float32)
     if mode=="Vocal / music separation":
         return separate_stems(x,sr)
     return x.copy()
@@ -200,24 +216,24 @@ class App(QMainWindow):
         title=QLabel("Andalus Audio Cleaning"); title.setObjectName("mainTitle")
         sub=QLabel("Madasha nadiifinta iyo hagaajinta codka"); sub.setObjectName("muted")
         titles.addWidget(title); titles.addWidget(sub); header.addLayout(titles); header.addStretch()
-        self.theme_btn=QPushButton("☀  Iftiinka"); self.theme_btn.setObjectName("themeButton"); self.theme_btn.clicked.connect(self.toggle_theme); header.addWidget(self.theme_btn); mv.addLayout(header)
+        self.theme_btn=QPushButton("☀"); self.theme_btn.setFixedSize(46,42); self.theme_btn.setToolTip("Beddel muuqaalka iftiinka iyo mugdiga"); self.theme_btn.setObjectName("themeButton"); self.theme_btn.clicked.connect(self.toggle_theme); header.addWidget(self.theme_btn); mv.addLayout(header)
         upload=QFrame(); upload.setObjectName("upload"); uv=QHBoxLayout(upload); uv.setContentsMargins(18,14,18,14)
         fc=QVBoxLayout(); self.file=QLabel("Dooro faylka codka aad rabto in la nadiifiyo"); self.file.setObjectName("uploadTitle")
-        self.file_detail=QLabel("Noocyada: WAV, FLAC iyo OGG"); self.file_detail.setObjectName("muted")
+        self.file_detail=QLabel("Noocyada: WAV, FLAC, OGG iyo MP3"); self.file_detail.setObjectName("muted")
         fc.addWidget(self.file); fc.addWidget(self.file_detail); uv.addLayout(fc); uv.addStretch()
-        self.open_btn=QPushButton("📁  Dooro faylka"); self.open_btn.setObjectName("primary"); self.open_btn.clicked.connect(self.open); uv.addWidget(self.open_btn); mv.addWidget(upload)
+        self.open_btn=QPushButton("📁  Soo gal codka"); self.open_btn.setObjectName("primary"); self.open_btn.clicked.connect(self.open); uv.addWidget(self.open_btn); mv.addWidget(upload)
         panel=QFrame(); panel.setObjectName("panel"); pv=QVBoxLayout(panel); pv.setContentsMargins(16,14,16,14)
         label=QLabel("⚙  Dooro hawsha aad rabto"); label.setObjectName("sectionTitle"); pv.addWidget(label)
         grid=QGridLayout(); grid.setSpacing(8); self.mode_buttons=[]
         for i,(name,mode,desc) in enumerate(self.MODES):
-            b=QPushButton(name); b.setObjectName("modeButton"); b.setCheckable(True); b.clicked.connect(lambda checked=False,n=i:self.choose_mode(n))
-            grid.addWidget(b,i//3,i%3); self.mode_buttons.append(b)
+            b=QPushButton(name); b.setObjectName("modeButton"); b.setCheckable(True); b.setMinimumHeight(58); b.setWordWrap(True); b.clicked.connect(lambda checked=False,n=i:self.choose_mode(n))
+            grid.addWidget(b,i//2,i%2); self.mode_buttons.append(b)
         pv.addLayout(grid); self.mode_index=1; self.mode_buttons[1].setChecked(True)
-        self.mode_hint=QLabel(self.MODES[1][2]); self.mode_hint.setObjectName("muted"); pv.addWidget(self.mode_hint); mv.addWidget(panel)
+        self.mode_hint=QLabel(self.MODES[1][2]); self.mode_hint.setObjectName("muted"); self.mode_hint.setWordWrap(True); pv.addWidget(self.mode_hint); mv.addWidget(panel)
         sr=QHBoxLayout(); st=QLabel("Heerka nadiifinta:"); st.setObjectName("sectionTitle"); sr.addWidget(st)
-        self.strength=QSlider(Qt.Orientation.Horizontal); self.strength.setRange(0,100); self.strength.setValue(50); self.strength.valueChanged.connect(self.update_strength); sr.addWidget(self.strength,1)
+        self.strength=QSlider(Qt.Orientation.Horizontal); self.strength.setRange(0,100); self.strength.setValue(50); self.strength.valueChanged.connect(self.update_strength); self.strength.setTracking(True); sr.addWidget(self.strength,1)
         self.percent=QLabel("50%"); self.percent.setObjectName("percent"); sr.addWidget(self.percent); mv.addLayout(sr)
-        self.hint=QLabel("50% waa heer bilow wanaagsan. Dhageyso natiijada kadibna hagaaji."); self.hint.setObjectName("muted"); mv.addWidget(self.hint)
+        self.hint=QLabel("Heerka 50% waa bilow. Waxaad beddeli kartaa inta buuqa laga saarayo."); self.hint.setObjectName("muted"); self.hint.setWordWrap(True); mv.addWidget(self.hint)
         waves=QGridLayout(); waves.setSpacing(10); waves.addWidget(self.wave_card("CODKA ASALKA AH","blue"),0,0); waves.addWidget(self.wave_card("CODKA LA NADIIFIYEY","green"),0,1); mv.addLayout(waves,1)
         actions=QHBoxLayout(); actions.addStretch()
         self.run_btn=QPushButton("✦  Bilow nadiifinta"); self.run_btn.setObjectName("success"); self.run_btn.clicked.connect(self.start); actions.addWidget(self.run_btn)
@@ -225,7 +241,7 @@ class App(QMainWindow):
         self.export_instrumental_btn=QPushButton("Kaydi muusigga"); self.export_instrumental_btn.setObjectName("secondary"); self.export_instrumental_btn.clicked.connect(self.export_instrumental); self.export_instrumental_btn.setEnabled(False); actions.addWidget(self.export_instrumental_btn); actions.addStretch(); mv.addLayout(actions)
         foot=QHBoxLayout(); self.status=QLabel("Diyaar ayaan u ahay in aan codkaaga nadiifiyo."); self.status.setObjectName("status"); foot.addWidget(self.status); foot.addStretch()
         local=QLabel("✓  Xogtaadu kombiyuutarkaaga ayay ku jirtaa"); local.setObjectName("muted"); foot.addWidget(local); mv.addLayout(foot)
-        outer.addWidget(main,1); self.update_strength()
+        main.setMinimumHeight(900)\n        scroll=QScrollArea(); scroll.setWidgetResizable(True); scroll.setFrameShape(QFrame.Shape.NoFrame); scroll.setWidget(main)\n        outer.addWidget(scroll,1); self.update_strength()
     def feature(self,text):
         w=QWidget(); h=QHBoxLayout(w); h.setContentsMargins(0,5,0,5)
         tick=QLabel("✓"); tick.setObjectName("check"); lab=QLabel(text); lab.setObjectName("feature")
@@ -261,13 +277,13 @@ class App(QMainWindow):
         QPushButton#success{{background:#079b50;color:white;border:0;padding:13px 24px}}
         QPushButton#secondary{{background:{panel};padding:13px 22px}}
         QPushButton#themeButton{{background:{panel};padding:9px 14px}}
-        QPushButton#modeButton{{min-height:48px;padding:8px;font-size:12px}}
+        QPushButton#modeButton{{min-height:58px;padding:9px;font-size:12px;white-space:normal}}
         QPushButton#modeButton:checked{{background:#0878ec;color:white;border:2px solid #37c7ff}}
         QPushButton#playButton{{padding:7px 12px}}
         QSlider::groove:horizontal{{height:7px;background:{border};border-radius:4px}}
         QSlider::handle:horizontal{{background:#eaf6ff;width:20px;height:20px;margin:-7px 0;border-radius:10px;border:2px solid #1595f3}}
         """)
-        if hasattr(self,"theme_btn"): self.theme_btn.setText("☀  Iftiinka" if self.dark else "☾  Mugdiga")
+        if hasattr(self,"theme_btn"): self.theme_btn.setText("☀" if self.dark else "☾")
     def toggle_theme(self):
         self.dark=not self.dark; self.apply_theme(); self.wa.update(); self.wc.update()
     def choose_mode(self,i):
@@ -282,7 +298,7 @@ class App(QMainWindow):
             self.hint.setText("Heerkan ayaa go'aamiya inta hagaajin ah ee lagu darayo codka asalka ah.")
         else: self.hint.setText("50% waa heer bilow wanaagsan. Dhageyso natiijada, kadibna kordhi ama yaree.")
     def open(self):
-        path,_=QFileDialog.getOpenFileName(self,"Dooro faylka codka","","Faylasha codka (*.wav *.flac *.ogg)")
+        path,_=QFileDialog.getOpenFileName(self,"Soo gal codka","","Faylasha codka (*.wav *.flac *.ogg *.mp3)")
         if not path or (self.load_job and self.load_job.isRunning()): return
         self.open_btn.setEnabled(False); self.file.setText("Faylka waa la furayaa..."); self.status.setText("Faylka codka ayaa la akhrinayaa. Fadlan sug.")
         self.load_job=AudioLoadJob(path); self.load_job.success.connect(self.loaded_audio); self.load_job.error.connect(self.load_failed); self.load_job.start()
