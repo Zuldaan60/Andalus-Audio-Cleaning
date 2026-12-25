@@ -7,7 +7,7 @@ import soundfile as sf
 import sounddevice as sd
 import os
 from PySide6.QtCore import Qt, QThread, Signal
-from PySide6.QtGui import QPainter, QPen, QColor
+from PySide6.QtGui import QPainter, QPen, QColor, QIcon
 from PySide6.QtWidgets import *
 
 _DF_CACHE = None
@@ -300,4 +300,8 @@ class App(QMainWindow):
 
 if __name__=="__main__":
     app=QApplication(sys.argv); app.setApplicationName("Andalus Audio Cleaning")
+    base=Path(getattr(sys,"_MEIPASS",Path(sys.executable).parent if getattr(sys,"frozen",False) else Path(__file__).parent))
+    icon_path=base/"assets"/"andalus.ico"
+    if icon_path.exists():
+        app.setWindowIcon(QIcon(str(icon_path)))
     win=App(); win.show(); sys.exit(app.exec())
