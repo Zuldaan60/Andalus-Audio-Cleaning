@@ -82,6 +82,11 @@ def ai_denoise(x,sr,strength=50):
     return output
 
 def separate_stems(x,sr):
+    try:
+        import torch
+        torch.set_num_threads(max(1, min(4, (os.cpu_count() or 2) // 2)))
+    except Exception:
+        pass
     base=Path(tempfile.mkdtemp(prefix="andalus_stems_"))
     source=base/"source.wav"
     sf.write(str(source),x,sr)
@@ -186,7 +191,7 @@ class App(QMainWindow):
         self.file=QLabel("No audio selected. Open a WAV, FLAC or OGG file."); self.file.setStyleSheet(f"background:{PANEL};padding:13px;border-radius:8px"); v.addWidget(self.file)
         split=QSplitter(Qt.Orientation.Horizontal); left=QWidget(); ll=QVBoxLayout(left)
         tools=QGroupBox("AUDIO TOOLS"); g=QVBoxLayout(tools); self.mode=QComboBox()
-        self.mode.addItems(["AI speech noise removal","Noise removal","Wind removal","Audio enhancement","Old audio restoration","Vocal / music separation"]); g.addWidget(QLabel("Choose processing mode")); g.addWidget(self.mode)
+        self.mode.addItems(["AI speech noise removal","Noise removal","Wind removal","Audio enhancement","Old audio restoration","Vocal / music separation"]); self.mode.setCurrentText("Noise removal"); g.addWidget(QLabel("Choose processing mode")); g.addWidget(self.mode)
         self.strength_label=QLabel("Filter level · 50%"); g.addWidget(self.strength_label)
         self.strength=QSlider(Qt.Orientation.Horizontal); self.strength.setRange(0,100); self.strength.setValue(50)
         self.strength.setToolTip("Choose how strongly Andalus processes your recording. Start at 30 to 50 percent, then compare.")
