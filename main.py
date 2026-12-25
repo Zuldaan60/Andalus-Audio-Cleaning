@@ -203,7 +203,7 @@ class App(QMainWindow):
         self.theme_btn=QPushButton("☀  Iftiinka"); self.theme_btn.setObjectName("themeButton"); self.theme_btn.clicked.connect(self.toggle_theme); header.addWidget(self.theme_btn); mv.addLayout(header)
         upload=QFrame(); upload.setObjectName("upload"); uv=QHBoxLayout(upload); uv.setContentsMargins(18,14,18,14)
         fc=QVBoxLayout(); self.file=QLabel("Dooro faylka codka aad rabto in la nadiifiyo"); self.file.setObjectName("uploadTitle")
-        self.file_detail=QLabel("Noocyada: WAV, FLAC, OGG, MP3 iyo M4A"); self.file_detail.setObjectName("muted")
+        self.file_detail=QLabel("Noocyada: WAV, FLAC iyo OGG"); self.file_detail.setObjectName("muted")
         fc.addWidget(self.file); fc.addWidget(self.file_detail); uv.addLayout(fc); uv.addStretch()
         self.open_btn=QPushButton("📁  Dooro faylka"); self.open_btn.setObjectName("primary"); self.open_btn.clicked.connect(self.open); uv.addWidget(self.open_btn); mv.addWidget(upload)
         panel=QFrame(); panel.setObjectName("panel"); pv=QVBoxLayout(panel); pv.setContentsMargins(16,14,16,14)
@@ -282,7 +282,7 @@ class App(QMainWindow):
             self.hint.setText("Heerkan ayaa go'aamiya inta hagaajin ah ee lagu darayo codka asalka ah.")
         else: self.hint.setText("50% waa heer bilow wanaagsan. Dhageyso natiijada, kadibna kordhi ama yaree.")
     def open(self):
-        path,_=QFileDialog.getOpenFileName(self,"Dooro faylka codka","","Faylasha codka (*.wav *.flac *.ogg *.mp3 *.m4a)")
+        path,_=QFileDialog.getOpenFileName(self,"Dooro faylka codka","","Faylasha codka (*.wav *.flac *.ogg)")
         if not path or (self.load_job and self.load_job.isRunning()): return
         self.open_btn.setEnabled(False); self.file.setText("Faylka waa la furayaa..."); self.status.setText("Faylka codka ayaa la akhrinayaa. Fadlan sug.")
         self.load_job=AudioLoadJob(path); self.load_job.success.connect(self.loaded_audio); self.load_job.error.connect(self.load_failed); self.load_job.start()
