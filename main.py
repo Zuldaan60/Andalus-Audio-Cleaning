@@ -98,6 +98,7 @@ def separate_stems(x,sr):
     return vocal_data,str(instrumental)
 
 def process(x,sr,mode,strength):
+    from scipy import signal
     level=float(np.clip(strength,0,100))/100.0
     if mode=="AI speech noise removal": return ai_denoise(x,sr,strength)
     if mode=="Noise removal": return denoise(hp(x,sr,100),sr,.35+level*2.8)
@@ -142,8 +143,8 @@ class Wave(QWidget):
 
 class App(QMainWindow):
     def __init__(self):
-        super().__init__(); self.setWindowTitle("Andalus Audio Cleaning"); self.resize(1120,740)
-        self.x=None; self.cleaned=None; self.sr=44100; self.job=None; self.instrumental_path=None
+        super().__init__(); self.setWindowTitle("Andalus Audio Cleaning"); self.resize(980,650); self.setMinimumSize(820,560)
+        self.x=None; self.cleaned=None; self.sr=44100; self.job=None; self.load_job=None; self.instrumental_path=None
         self.ui()
     def ui(self):
         self.setStyleSheet(f"""
