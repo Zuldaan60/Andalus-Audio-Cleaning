@@ -184,7 +184,7 @@ class Wave(QWidget):
 
 class App(QMainWindow):
     MODES=[
-        ("Nadiifinta codka AI","AI speech noise removal","AI ayaa codka hadalka ka saaraya buuqa gadaasha."),
+        ("Nadiifi Codka","AI speech noise removal","AI ayaa codka hadalka ka saaraya buuqa gadaasha."),
         ("Ka saar buuqa","Noise removal","Yaree buuqa joogtada ah ee gadaasha codka."),
         ("Ka saar dabaysha","Wind removal","Yaree guuxa dabaysha ee makarafoonka."),
         ("Hagaaji tayada codka","Audio enhancement","Hagaaji caddaynta iyo dheellitirka codka."),
@@ -211,7 +211,7 @@ class App(QMainWindow):
         slogan=QLabel("⚡  Fudud  •  Degdeg  •  Nadiif"); slogan.setObjectName("slogan"); slogan.setAlignment(Qt.AlignmentFlag.AlignCenter); sv.addWidget(slogan)
         privacy=QLabel("Codadkaagu kombiyuutarkaaga ayay ku sii jiraan."); privacy.setObjectName("small"); privacy.setWordWrap(True); privacy.setAlignment(Qt.AlignmentFlag.AlignCenter); sv.addWidget(privacy)
         outer.addWidget(side)
-        main=QWidget(); mv=QVBoxLayout(main); mv.setContentsMargins(0,0,0,0); mv.setSpacing(7)
+        main=QWidget(); mv=QVBoxLayout(main); mv.setContentsMargins(0,0,0,0); mv.setSpacing(10)
         header=QHBoxLayout(); titles=QVBoxLayout()
         title=QLabel("Andalus Audio Cleaning"); title.setObjectName("mainTitle")
         sub=QLabel("Madasha nadiifinta iyo hagaajinta codka"); sub.setObjectName("muted")
@@ -222,14 +222,14 @@ class App(QMainWindow):
         self.file_detail=QLabel("Noocyada: WAV, FLAC, OGG iyo MP3"); self.file_detail.setObjectName("muted")
         fc.addWidget(self.file); fc.addWidget(self.file_detail); uv.addLayout(fc); uv.addStretch()
         self.open_btn=QPushButton("📁  Soo gali codka"); self.open_btn.setObjectName("primary"); self.open_btn.clicked.connect(self.open); uv.addWidget(self.open_btn); mv.addWidget(upload)
-        panel=QFrame(); panel.setObjectName("panel"); pv=QVBoxLayout(panel); pv.setContentsMargins(12,9,12,9)
+        panel=QFrame(); panel.setObjectName("panel"); pv=QVBoxLayout(panel); pv.setContentsMargins(14,12,14,12); pv.setSpacing(10)
         label=QLabel("⚙  Dooro hawsha aad rabto"); label.setObjectName("sectionTitle"); pv.addWidget(label)
-        grid=QGridLayout(); grid.setSpacing(6); self.mode_buttons=[]
+        grid=QGridLayout(); grid.setHorizontalSpacing(12); grid.setVerticalSpacing(10); self.mode_buttons=[]
         for i,(name,mode,desc) in enumerate(self.MODES):
-            b=QPushButton(name); b.setObjectName("modeButton"); b.setCheckable(True); b.setMinimumHeight(44); b.clicked.connect(lambda checked=False,n=i:self.choose_mode(n))
+            b=QPushButton(name); b.setObjectName("modeButton"); b.setCheckable(True); b.setMinimumHeight(54); b.setSizePolicy(QSizePolicy.Policy.Expanding,QSizePolicy.Policy.Fixed); b.clicked.connect(lambda checked=False,n=i:self.choose_mode(n))
             grid.addWidget(b,i//2,i%2); self.mode_buttons.append(b)
         pv.addLayout(grid); self.mode_index=1; self.mode_buttons[1].setChecked(True)
-        self.mode_hint=QLabel(self.MODES[1][2]); self.mode_hint.setObjectName("muted"); self.mode_hint.setWordWrap(True); pv.addWidget(self.mode_hint); mv.addWidget(panel)
+        mv.addWidget(panel)
         sr=QHBoxLayout(); st=QLabel("Heerka nadiifinta:"); st.setObjectName("sectionTitle"); sr.addWidget(st)
         self.strength=QSlider(Qt.Orientation.Horizontal); self.strength.setRange(0,100); self.strength.setValue(50); self.strength.valueChanged.connect(self.update_strength); self.strength.setTracking(True); sr.addWidget(self.strength,1)
         self.percent=QLabel("50%"); self.percent.setObjectName("percent"); sr.addWidget(self.percent); mv.addLayout(sr)
@@ -270,14 +270,14 @@ class App(QMainWindow):
         QLabel#uploadTitle{{font-size:16px;font-weight:700}} QLabel#sectionTitle{{font-size:15px;font-weight:800}}
         QLabel#waveTitle{{font-size:13px;font-weight:800}} QLabel#muted{{color:{muted};font-size:12px}}
         QLabel#percent{{background:{panel};border:1px solid {border};border-radius:8px;padding:8px 12px;font-size:16px;font-weight:800}}
-        QLabel#status{{color:#21b9e9;font-weight:700}}
+        QLabel#status{{color:#21b9e9;font-weight:700;padding:5px 0}}
         QPushButton{{background:{panel};border:1px solid {border};border-radius:9px;padding:10px 13px;font-weight:700}}
         QPushButton:hover{{border:1px solid #27bfe9}}
         QPushButton#primary{{background:#0878ec;color:white;border:0;padding:13px 22px}}
         QPushButton#success{{background:#079b50;color:white;border:0;padding:13px 24px}}
         QPushButton#secondary{{background:{panel};padding:13px 22px}}
         QPushButton#themeButton{{background:{panel};padding:9px 14px}}
-        QPushButton#modeButton{{min-height:42px;padding:6px;font-size:11px}}
+        QPushButton#modeButton{{min-height:54px;padding:8px 12px;font-size:12px}}
         QPushButton#modeButton:checked{{background:#0878ec;color:white;border:2px solid #37c7ff}}
         QPushButton#playButton{{padding:7px 12px}}
         QSlider::groove:horizontal{{height:7px;background:{border};border-radius:4px}}
@@ -289,7 +289,7 @@ class App(QMainWindow):
     def choose_mode(self,i):
         self.mode_index=i
         for n,b in enumerate(self.mode_buttons): b.setChecked(n==i)
-        self.mode_hint.setText(self.MODES[i][2]); self.update_strength()
+        self.update_strength()
     def update_strength(self,*args):
         n=self.strength.value(); self.percent.setText(f"{n}%")
         if self.MODES[self.mode_index][1]=="Vocal / music separation":
@@ -322,14 +322,14 @@ class App(QMainWindow):
             self.status.setText("Kala saaristii way dhammaatay. Codka iyo muusigga waa diyaar.")
         else:
             self.cleaned=result; self.instrumental_path=None; self.export_instrumental_btn.setEnabled(False)
-            self.status.setText("Nadiifintii way dhammaatay. Dhageyso ama kaydi codka.")
+            self.status.setText("Tani waa natiijada codka la hagaajiyey")
         self.wc.set_data(self.cleaned); self.run_btn.setEnabled(True)
     def failed(self,msg):
         self.status.setText("Nadiifinta codka way fashilantay."); self.run_btn.setEnabled(True)
         QMessageBox.warning(self,"Cilad ayaa dhacday",msg)
     def play(self,x):
         if x is None: QMessageBox.information(self,"Cod diyaar ma aha","Marka hore fur fayl cod ah oo samee nadiifinta."); return
-        try: sd.stop(); sd.play(x,self.sr); self.status.setText("Codka waa la ciyaarayaa...")
+        try: sd.stop(); sd.play(x,self.sr); self.status.setText("Tani waa natiijada codka la hagaajiyey" if x is self.cleaned else "Codka asalka ah ayaa la ciyaarayaa")
         except Exception as e: QMessageBox.warning(self,"Cilad dhageysi",str(e))
     def export(self):
         if self.cleaned is None: QMessageBox.information(self,"Wax la kaydinayo ma jiro","Marka hore nadiifi codka."); return
