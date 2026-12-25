@@ -226,7 +226,7 @@ class App(QMainWindow):
         label=QLabel("⚙  Dooro hawsha aad rabto"); label.setObjectName("sectionTitle"); pv.addWidget(label)
         grid=QGridLayout(); grid.setSpacing(8); self.mode_buttons=[]
         for i,(name,mode,desc) in enumerate(self.MODES):
-            b=QPushButton(name); b.setObjectName("modeButton"); b.setCheckable(True); b.setMinimumHeight(58); b.setWordWrap(True); b.clicked.connect(lambda checked=False,n=i:self.choose_mode(n))
+            b=QPushButton(name); b.setObjectName("modeButton"); b.setCheckable(True); b.setMinimumHeight(58); b.clicked.connect(lambda checked=False,n=i:self.choose_mode(n))
             grid.addWidget(b,i//2,i%2); self.mode_buttons.append(b)
         pv.addLayout(grid); self.mode_index=1; self.mode_buttons[1].setChecked(True)
         self.mode_hint=QLabel(self.MODES[1][2]); self.mode_hint.setObjectName("muted"); self.mode_hint.setWordWrap(True); pv.addWidget(self.mode_hint); mv.addWidget(panel)
