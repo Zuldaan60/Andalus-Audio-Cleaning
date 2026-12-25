@@ -1,5 +1,5 @@
 #define AppName "Andalus Audio Cleaning"
-#define AppVersion "1.2.0"
+#define AppVersion "1.3.0"
 [Setup]
 AppId={{A19B8B2E-1D2F-4B72-91A0-A0D105010001}
 AppName={#AppName}
