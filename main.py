@@ -194,7 +194,7 @@ class App(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Andalus Audio Cleaning")
-        self.resize(1280,760); self.setMinimumSize(900,620)
+        self.resize(1360,900); self.setMinimumSize(1120,780)
         self.x=None; self.cleaned=None; self.sr=44100; self.job=None; self.load_job=None; self.instrumental_path=None; self.path=None; self.dark=True
         self.play_stream=None; self.play_buffer=None; self.play_pos=0; self.play_btn=None; self.play_timer=QTimer(self); self.play_timer.setInterval(150); self.play_timer.timeout.connect(self.check_playback)
         self.ui()
@@ -225,15 +225,15 @@ class App(QMainWindow):
         self.open_btn=QPushButton("📁  Soo gali codka"); self.open_btn.setObjectName("primary"); self.open_btn.clicked.connect(self.open); uv.addWidget(self.open_btn); mv.addWidget(upload)
         panel=QFrame(); panel.setObjectName("panel"); pv=QVBoxLayout(panel); pv.setContentsMargins(14,12,14,12); pv.setSpacing(10)
         label=QLabel("⚙  Dooro hawsha aad rabto"); label.setObjectName("sectionTitle"); pv.addWidget(label)
-        grid=QGridLayout(); grid.setHorizontalSpacing(12); grid.setVerticalSpacing(10); self.mode_buttons=[]
+        grid=QGridLayout(); grid.setHorizontalSpacing(12); grid.setVerticalSpacing(12); self.mode_buttons=[]
         for i,(name,mode,desc) in enumerate(self.MODES):
-            b=QPushButton(name); b.setObjectName("modeButton"); b.setCheckable(True); b.setMinimumHeight(54); b.setSizePolicy(QSizePolicy.Policy.Expanding,QSizePolicy.Policy.Fixed); b.clicked.connect(lambda checked=False,n=i:self.choose_mode(n))
+            b=QPushButton(name+"\n"+desc); b.setObjectName("modeButton"); b.setCheckable(True); b.setToolTip(desc); b.setMinimumHeight(78); b.setSizePolicy(QSizePolicy.Policy.Expanding,QSizePolicy.Policy.Fixed); b.setWordWrap(True) if hasattr(b,"setWordWrap") else None; b.clicked.connect(lambda checked=False,n=i:self.choose_mode(n))
             grid.addWidget(b,i//2,i%2); self.mode_buttons.append(b)
         pv.addLayout(grid); self.mode_index=1; self.mode_buttons[1].setChecked(True)
         mv.addWidget(panel)
         sr=QHBoxLayout(); st=QLabel("Heerka nadiifinta:"); st.setObjectName("sectionTitle"); sr.addWidget(st)
-        self.strength=QSlider(Qt.Orientation.Horizontal); self.strength.setRange(0,100); self.strength.setValue(50); self.strength.valueChanged.connect(self.update_strength); self.strength.setTracking(True); sr.addWidget(self.strength,1)
-        self.percent=QLabel("50%"); self.percent.setObjectName("percent"); sr.addWidget(self.percent); mv.addLayout(sr)
+        self.strength=QSlider(Qt.Orientation.Horizontal); self.strength.setRange(0,100); self.strength.setValue(50); self.strength.setMinimumHeight(42); self.strength.setTracking(True); self.strength.valueChanged.connect(self.update_strength); sr.setContentsMargins(2,8,2,8); sr.setSpacing(12); sr.addWidget(self.strength,1)
+        self.percent=QLabel("50%"); self.percent.setObjectName("percent"); self.percent.setMinimumSize(76,54); self.percent.setAlignment(Qt.AlignmentFlag.AlignCenter); sr.addWidget(self.percent); mv.addLayout(sr)
         self.hint=QLabel("Heerka 50% waa bilow. Waxaad beddeli kartaa inta buuqa laga saarayo."); self.hint.setObjectName("muted"); self.hint.setWordWrap(True); mv.addWidget(self.hint)
         waves=QGridLayout(); waves.setSpacing(10); waves.addWidget(self.wave_card("CODKA ASALKA AH","blue"),0,0); waves.addWidget(self.wave_card("CODKA LA NADIIFIYEY","green"),0,1); mv.addLayout(waves,1)
         actions=QHBoxLayout(); actions.addStretch()
@@ -280,11 +280,11 @@ class App(QMainWindow):
         QPushButton#success{{background:#079b50;color:white;border:0;padding:13px 24px}}
         QPushButton#secondary{{background:{panel};padding:13px 22px}}
         QPushButton#themeButton{{background:{panel};padding:9px 14px}}
-        QPushButton#modeButton{{min-height:54px;padding:8px 12px;font-size:12px}}
+        QPushButton#modeButton{{min-height:78px;padding:10px 12px;font-size:12px;line-height:1.35;white-space:pre-wrap}}
         QPushButton#modeButton:checked{{background:#0878ec;color:white;border:2px solid #37c7ff}}
         QPushButton#playButton{{padding:8px 12px;min-height:34px}}
-        QSlider::groove:horizontal{{height:7px;background:{border};border-radius:4px}}
-        QSlider::handle:horizontal{{background:#eaf6ff;width:20px;height:20px;margin:-7px 0;border-radius:10px;border:2px solid #1595f3}}
+        QSlider{{min-height:42px;padding:5px 0}} QSlider::groove:horizontal{{height:8px;background:{border};border-radius:4px}}
+        QSlider::handle:horizontal{{background:#eaf6ff;width:22px;height:22px;margin:-8px 0;border-radius:11px;border:2px solid #1595f3}}
         """)
         if hasattr(self,"theme_btn"): self.theme_btn.setText("☀" if self.dark else "☾")
     def toggle_theme(self):
