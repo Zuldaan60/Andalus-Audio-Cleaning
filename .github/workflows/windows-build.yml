@@ -30,8 +30,12 @@ jobs:
         run: python -m compileall -q main.py
       - name: Validate AI imports
         run: python -c "import torch, torchaudio, demucs, df, libdf; print('AI runtime imports OK')"
-      - name: Build AI-enabled executable
-        run: pyinstaller --clean --noconfirm --onefile --windowed --collect-all PySide6 --collect-all scipy --collect-all _sounddevice_data --collect-all torch --collect-all torchaudio --collect-all demucs --collect-all df --collect-all libdf --collect-all dora --collect-all julius --collect-all openunmix --name AndalusAudioCleaning main.py
+      - name: Prepare custom application icon
+        run: |
+          pip install Pillow
+          python build_icon.py
+      - name: Build AI-enabled folder-based executable
+        run: pyinstaller --clean --noconfirm --onedir --windowed --icon assets/andalus.ico --add-data "assets;assets" --collect-all PySide6 --collect-all scipy --collect-all _sounddevice_data --collect-all torch --collect-all torchaudio --collect-all demucs --collect-all df --collect-all libdf --collect-all dora --collect-all julius --collect-all openunmix --name AndalusAudioCleaning main.py
       - name: Install Inno Setup
         run: choco install innosetup --no-progress -y
       - name: Build setup installer
@@ -59,7 +63,8 @@ jobs:
           body: |
             Permanent download for Andalus Audio Cleaning AI on Windows.
             Download Andalus-Audio-Cleaning-Setup.exe below.
-            The installer includes the CPU AI runtimes. First-use model weights download when the AI feature is first used.
+            The installer includes the CPU AI runtimes. First-use model weights download when the AI feature is first used. This folder-based build avoids extracting the full AI runtime on every launch. The app uses its custom Andalus icon.
           files: installer-output/Andalus-Audio-Cleaning-Setup.exe
           make_latest: true
+          overwrite_files: true
           fail_on_unmatched_files: true
