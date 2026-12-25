@@ -232,12 +232,12 @@ class App(QMainWindow):
             "Ka saar Dabaysha",
             "Hagaaji Tayada Codka",
             "Soo celi Cod Duug ah",
-            "Kala saar Codka\\niyo Muusiga"
+            "Kala saar Codka iyo Muusiga"
         ]
         for i,(name,mode,desc) in enumerate(self.MODES):
             tile=QFrame(); tile.setObjectName("modeTile"); tile.setMinimumHeight(82)
             tile_layout=QVBoxLayout(tile); tile_layout.setContentsMargins(5,6,5,6); tile_layout.setSpacing(0)
-            b=QPushButton(display_names[i]); b.setObjectName("modeButton"); b.setCheckable(True); b.setMinimumHeight(66); b.setSizePolicy(QSizePolicy.Policy.Expanding,QSizePolicy.Policy.Expanding)
+            b=QPushButton(display_names[i]); b.setObjectName("modeButtonLast" if i==5 else "modeButton"); b.setCheckable(True); b.setMinimumHeight(66); b.setSizePolicy(QSizePolicy.Policy.Expanding,QSizePolicy.Policy.Expanding)
             b.clicked.connect(lambda checked=False,n=i:self.choose_mode(n))
             tile_layout.addWidget(b,1)
             options_row.addWidget(tile,1)
@@ -294,6 +294,7 @@ class App(QMainWindow):
         QPushButton#secondary{{background:{panel};padding:13px 22px}}
         QPushButton#themeButton{{background:{panel};padding:9px 14px}}
         QPushButton#modeButton{{min-height:66px;padding:7px 3px;font-size:11px;text-align:center;white-space:pre-wrap}}
+        QPushButton#modeButtonLast{{min-height:66px;padding:5px 2px;font-size:9px;text-align:center;white-space:nowrap}}
         QPushButton#modeButton:checked{{background:#0878ec;color:white;border:2px solid #37c7ff}}
         QPushButton#playButton{{padding:8px 12px;min-height:34px}}
         QSlider{{min-height:58px;padding:10px 0}} QSlider::groove:horizontal{{height:8px;background:{border};border-radius:4px}}
