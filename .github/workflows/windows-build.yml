@@ -28,6 +28,30 @@ jobs:
         run: pip install -r requirements.txt
       - name: Validate Python source
         run: python -m compileall -q main.py
+      - name: Run audio import and processing smoke tests
+        shell: pwsh
+        run: |
+          @'
+          import tempfile
+          from pathlib import Path
+          import numpy as np
+          import soundfile as sf
+          from main import load_audio, process
+          sr = 44100
+          t = np.arange(sr * 4, dtype=np.float32) / sr
+          audio = np.column_stack((0.15*np.sin(2*np.pi*440*t), 0.15*np.sin(2*np.pi*440*t))).astype(np.float32)
+          with tempfile.TemporaryDirectory() as tmp:
+              for ext, subtype in [(".wav", "PCM_16"), (".flac", "PCM_16"), (".ogg", "VORBIS")]:
+                  path = Path(tmp) / ("sample" + ext)
+                  sf.write(path, audio, sr, subtype=subtype)
+                  loaded, loaded_sr = load_audio(path)
+                  assert loaded_sr == sr and loaded.ndim == 2 and loaded.shape[1] == 2 and len(loaded) > 0
+              for mode in ["Noise removal", "Wind removal", "Audio enhancement", "Old audio restoration"]:
+                  result = process(audio, sr, mode, 50)
+                  assert result.shape == audio.shape and np.isfinite(result).all()
+          print("Audio import and processing smoke tests passed")
+          '@ | Set-Content -Encoding utf8 smoke_audio_test.py
+          python smoke_audio_test.py
       - name: Validate AI imports
         run: python -c "import torch, torchaudio, demucs, df, libdf; print('AI runtime imports OK')"
       - name: Prepare custom application icon
