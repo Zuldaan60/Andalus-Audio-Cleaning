@@ -212,7 +212,7 @@ class App(QMainWindow):
         self.setWindowTitle("Andalus Audio Cleaning")
         self.resize(1500,900); self.setMinimumSize(1280,820)
         self.x=None; self.cleaned=None; self.sr=44100; self.job=None; self.load_job=None; self.instrumental_path=None; self.path=None; self.dark=True
-        self.play_stream=None; self.play_buffer=None; self.play_pos=0; self.play_position_ref=None; self.play_btn=None; self.play_timer=QTimer(self); self.play_timer.setInterval(150); self.play_timer.timeout.connect(self.check_playback)
+        self.play_stream=None; self.play_buffer=None; self.play_pos=0; self.play_rate=0; self.play_position_ref=None; self.play_btn=None; self.play_timer=QTimer(self); self.play_timer.setInterval(150); self.play_timer.timeout.connect(self.check_playback)
         self.ui()
     def ui(self):
         self.apply_theme()
@@ -377,6 +377,7 @@ class App(QMainWindow):
         self.play_buffer=None
         self.play_position_ref=None
         self.play_pos=0
+        self.play_rate=0
     def check_playback(self):
         stream=self.play_stream
         if stream is not None and not stream.active:
@@ -387,6 +388,7 @@ class App(QMainWindow):
             self.play_buffer=None
             self.play_position_ref=None
             self.play_pos=0
+            self.play_rate=0
             if self.play_btn is not None:
                 self.play_btn.setText("▶  Daar codka")
             self.play_btn=None
@@ -414,6 +416,7 @@ class App(QMainWindow):
         if self.play_buffer is None or self.play_btn is not button:
             self.play_buffer=np.asarray(data,dtype=np.float32)
             self.play_pos=0
+            self.play_rate=int(self.sr)
         buffer=self.play_buffer
         position=[max(0,min(int(self.play_pos),len(buffer)))]
         self.play_position_ref=position
@@ -424,7 +427,7 @@ class App(QMainWindow):
                 device_rate=int(device["default_samplerate"])
             except Exception as device_error:
                 raise RuntimeError("Kombiyuutarka lagama helin qalab cod-bixin ah. Hubi sameecadaha ama headphones-ka. "+str(device_error))
-            playback_rate=int(self.sr)
+            playback_rate=int(self.play_rate or self.sr)
             try:
                 sd.check_output_settings(device=None,channels=int(buffer.shape[1]),dtype="float32",samplerate=playback_rate)
             except Exception:
@@ -436,6 +439,7 @@ class App(QMainWindow):
                 position[0]=0
                 self.play_pos=0
                 playback_rate=device_rate
+                self.play_rate=device_rate
                 sd.check_output_settings(device=None,channels=int(buffer.shape[1]),dtype="float32",samplerate=playback_rate)
             def callback(outdata,frames,time_info,status):
                 start=position[0]
