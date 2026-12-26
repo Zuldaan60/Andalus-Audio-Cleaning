@@ -15,18 +15,34 @@ _DF_CACHE = None
 NAVY="#071426"; PANEL="#0d2038"; BLUE="#2878d0"; CYAN="#43c5df"; WHITE="#e8f1fa"
 
 def load_audio(path):
+    path=str(path)
+    errors=[]
     suffix=Path(path).suffix.lower()
-    if suffix==".mp3":
+    if suffix != ".mp3":
         try:
-            import miniaudio
-            decoded=miniaudio.decode_file(path,output_format=miniaudio.SampleFormat.FLOAT32,nchannels=2)
-            x=np.asarray(decoded.samples,dtype=np.float32).reshape(-1,decoded.nchannels)
-            return x,int(decoded.sample_rate)
+            x,sr=sf.read(path,dtype="float32",always_2d=True)
+            x=np.asarray(x,dtype=np.float32)
+            if x.ndim != 2 or x.shape[0] == 0:
+                raise ValueError("Faylka codka wax cod ah kuma jiro.")
+            if x.shape[1] > 2:
+                x=x[:,:2]
+            if not np.isfinite(x).all():
+                x=np.nan_to_num(x,nan=0.0,posinf=0.0,neginf=0.0)
+            return np.ascontiguousarray(x),int(sr)
         except Exception as e:
-            raise RuntimeError("Faylka MP3 lama akhrin karin. Dib u rakib barnaamijka cusub. "+str(e))
-    x,sr=sf.read(path,dtype="float32",always_2d=True)
-    if x.shape[1]>2: x=x[:,:2]
-    return x,sr
+            errors.append("SoundFile: "+str(e))
+    try:
+        import miniaudio
+        decoded=miniaudio.decode_file(path,output_format=miniaudio.SampleFormat.FLOAT32,nchannels=2)
+        x=np.asarray(decoded.samples,dtype=np.float32).reshape(-1,int(decoded.nchannels))
+        if x.size == 0 or int(decoded.sample_rate) <= 0:
+            raise ValueError("Faylka codka waa madhan yahay ama xogtiisu sax ma aha.")
+        if not np.isfinite(x).all():
+            x=np.nan_to_num(x,nan=0.0,posinf=0.0,neginf=0.0)
+        return np.ascontiguousarray(x),int(decoded.sample_rate)
+    except Exception as e:
+        errors.append("Miniaudio: "+str(e))
+    raise RuntimeError("Faylkan lama akhrin karin. Isku day WAV, MP3, FLAC ama OGG sax ah. Faahfaahin: "+" | ".join(errors))
 
 def hp(x,sr,cutoff=90):
     from scipy import signal
@@ -196,7 +212,7 @@ class App(QMainWindow):
         self.setWindowTitle("Andalus Audio Cleaning")
         self.resize(1500,900); self.setMinimumSize(1280,820)
         self.x=None; self.cleaned=None; self.sr=44100; self.job=None; self.load_job=None; self.instrumental_path=None; self.path=None; self.dark=True
-        self.play_stream=None; self.play_buffer=None; self.play_pos=0; self.play_btn=None; self.play_timer=QTimer(self); self.play_timer.setInterval(150); self.play_timer.timeout.connect(self.check_playback)
+        self.play_stream=None; self.play_buffer=None; self.play_pos=0; self.play_position_ref=None; self.play_btn=None; self.play_timer=QTimer(self); self.play_timer.setInterval(150); self.play_timer.timeout.connect(self.check_playback)
         self.ui()
     def ui(self):
         self.apply_theme()
@@ -320,6 +336,7 @@ class App(QMainWindow):
         self.open_btn.setEnabled(False); self.file.setText("Faylka waa la furayaa..."); self.status.setText("Faylka codka ayaa la akhrinayaa. Fadlan sug.")
         self.load_job=AudioLoadJob(path); self.load_job.success.connect(self.loaded_audio); self.load_job.error.connect(self.load_failed); self.load_job.start()
     def loaded_audio(self,x,sr,path):
+        self.stop_playback()
         self.x=x; self.sr=sr; self.cleaned=None; self.path=path; self.instrumental_path=None
         self.wa.set_data(x); self.wc.set_data(None); self.file.setText(Path(path).name)
         self.file_detail.setText(f"Faylku waa diyaar  •  {sr:,} Hz  •  {len(x)/sr:.1f} ilbiriqsi  •  {x.shape[1]} kanaal")
@@ -334,6 +351,7 @@ class App(QMainWindow):
         mode=self.MODES[self.mode_index][1]; self.run_btn.setEnabled(False); self.status.setText("Codka waa la nadiifinayaa. Fadlan sug...")
         self.job=Job(self.x.copy(),self.sr,mode,self.strength.value()); self.job.success.connect(self.finished); self.job.error.connect(self.failed); self.job.start()
     def finished(self,result,mode):
+        self.stop_playback()
         if mode=="Vocal / music separation":
             self.cleaned,self.instrumental_path=result; self.export_instrumental_btn.setEnabled(True)
             self.status.setText("Kala saaristii way dhammaatay. Codka iyo muusigga waa diyaar.")
@@ -345,20 +363,33 @@ class App(QMainWindow):
         self.status.setText("Nadiifinta codka way fashilantay."); self.run_btn.setEnabled(True)
         QMessageBox.warning(self,"Cilad ayaa dhacday",msg)
     def stop_playback(self):
-        try:
-            if self.play_stream is not None:
-                self.play_stream.stop(); self.play_stream.close()
-        except Exception: pass
-        self.play_stream=None; self.play_buffer=None; self.play_pos=0
-        if self.play_btn is not None: self.play_btn.setText("▶  Daar codka")
-        self.play_btn=None; self.play_timer.stop()
-    def check_playback(self):
-        if self.play_stream is not None and not self.play_stream.active:
-            try: self.play_stream.close()
+        self.play_timer.stop()
+        stream=self.play_stream
+        self.play_stream=None
+        if stream is not None:
+            try: stream.stop()
             except Exception: pass
-            self.play_stream=None; self.play_buffer=None; self.play_pos=0
-            if self.play_btn is not None: self.play_btn.setText("▶  Daar codka")
-            self.play_btn=None; self.play_timer.stop()
+            try: stream.close()
+            except Exception: pass
+        if self.play_btn is not None:
+            self.play_btn.setText("▶  Daar codka")
+        self.play_btn=None
+        self.play_buffer=None
+        self.play_position_ref=None
+        self.play_pos=0
+    def check_playback(self):
+        stream=self.play_stream
+        if stream is not None and not stream.active:
+            try: stream.close()
+            except Exception: pass
+            self.play_stream=None
+            self.play_timer.stop()
+            self.play_buffer=None
+            self.play_position_ref=None
+            self.play_pos=0
+            if self.play_btn is not None:
+                self.play_btn.setText("▶  Daar codka")
+            self.play_btn=None
     def toggle_play(self,kind):
         button=self.original_play_btn if kind=="blue" else self.cleaned_play_btn
         data=self.x if kind=="blue" else self.cleaned
@@ -366,35 +397,64 @@ class App(QMainWindow):
             QMessageBox.information(self,"Cod diyaar ma aha","Marka hore soo geli codka. Natiijada la hagaajiyeyna samee nadiifinta.")
             return
         if self.play_btn is button and self.play_stream is not None and self.play_stream.active:
-            try: self.play_stream.stop(); self.play_stream.close()
+            stream=self.play_stream
+            self.play_stream=None
+            try: stream.stop()
             except Exception: pass
-            self.play_stream=None; button.setText("▶  Sii wad"); self.play_timer.stop()
+            try: stream.close()
+            except Exception: pass
+            if self.play_position_ref is not None:
+                self.play_pos=int(self.play_position_ref[0])
+            self.play_timer.stop()
+            button.setText("▶  Sii wad")
             self.status.setText("Dhageysiga waa la hakiyey. Riix Sii wad si aad u sii maqasho.")
             return
-        if self.play_stream is not None: self.stop_playback()
+        if self.play_stream is not None or (self.play_btn is not None and self.play_btn is not button):
+            self.stop_playback()
         if self.play_buffer is None or self.play_btn is not button:
             self.play_buffer=np.asarray(data,dtype=np.float32)
             self.play_pos=0
-        self.play_btn=button
         buffer=self.play_buffer
-        position=[self.play_pos]
-        def callback(outdata,frames,time_info,status):
-            start=position[0]; end=min(start+frames,len(buffer))
-            count=end-start
-            outdata.fill(0)
-            if count>0: outdata[:count]=buffer[start:end]
-            position[0]=end
-            self.play_pos=end
-            if end>=len(buffer): raise sd.CallbackStop
+        position=[max(0,min(int(self.play_pos),len(buffer)))]
+        self.play_position_ref=position
+        self.play_btn=button
         try:
-            self.play_stream=sd.OutputStream(samplerate=self.sr,channels=buffer.shape[1],dtype="float32",callback=callback)
+            try:
+                device=sd.query_devices(kind="output")
+                device_rate=int(device["default_samplerate"])
+            except Exception as device_error:
+                raise RuntimeError("Kombiyuutarka lagama helin qalab cod-bixin ah. Hubi sameecadaha ama headphones-ka. "+str(device_error))
+            playback_rate=int(self.sr)
+            try:
+                sd.check_output_settings(device=None,channels=int(buffer.shape[1]),dtype="float32",samplerate=playback_rate)
+            except Exception:
+                from scipy.signal import resample_poly
+                from math import gcd
+                g=gcd(playback_rate,device_rate)
+                buffer=np.ascontiguousarray(resample_poly(buffer,device_rate//g,playback_rate//g,axis=0).astype(np.float32))
+                self.play_buffer=buffer
+                position[0]=0
+                self.play_pos=0
+                playback_rate=device_rate
+                sd.check_output_settings(device=None,channels=int(buffer.shape[1]),dtype="float32",samplerate=playback_rate)
+            def callback(outdata,frames,time_info,status):
+                start=position[0]
+                end=min(start+frames,len(buffer))
+                count=end-start
+                outdata.fill(0)
+                if count:
+                    outdata[:count]=buffer[start:end]
+                position[0]=end
+                if end>=len(buffer):
+                    raise sd.CallbackStop
+            self.play_stream=sd.OutputStream(samplerate=playback_rate,channels=int(buffer.shape[1]),dtype="float32",callback=callback)
             self.play_stream.start()
             button.setText("⏸  Hakad geli")
             self.status.setText("Tani waa natiijada codka la hagaajiyey" if kind=="green" else "Codka asalka ah ayaa la ciyaarayaa")
             self.play_timer.start()
         except Exception as e:
             self.stop_playback()
-            QMessageBox.warning(self,"Cilad dhageysi",str(e))
+            QMessageBox.warning(self,"Cilad dhageysi","Codka lama ciyaari karin. Hubi qalabka codka ee Windows, kadib mar kale isku day. Faahfaahin: "+str(e))
     def export(self):
         if self.cleaned is None: QMessageBox.information(self,"Wax la kaydinayo ma jiro","Marka hore nadiifi codka."); return
         name=Path(self.path or "cod").stem+"_la_nadiifiyey.wav"
@@ -416,6 +476,7 @@ class App(QMainWindow):
                 QMessageBox.information(self,"Kaydintu way guulaysatay","Muusigga waxaa lagu kaydiyey:\\n"+path)
             except Exception as e: QMessageBox.critical(self,"Kaydintu way fashilantay",str(e))
     def closeEvent(self,event):
+        self.stop_playback()
         sd.stop()
         if self.job and self.job.isRunning(): self.job.wait(1500)
         if self.load_job and self.load_job.isRunning(): self.load_job.wait(1500)
