@@ -13,7 +13,7 @@ from PySide6.QtWidgets import *
 
 _DF_CACHE = None
 
-NAVY="#071426"; PANEL="#0d2038"; BLUE="#2878d0"; CYAN="#43c5df"; WHITE="#e8f1fa"
+NAVY="#061b13"; PANEL="#0d2a1d"; BLUE="#167a4b"; CYAN="#36d69a"; WHITE="#e8fff2"
 
 def load_audio(path):
     path=str(path)
@@ -203,7 +203,7 @@ class DemoDialog(QDialog):
     def __init__(self,asset_base,parent=None):
         super().__init__(parent)
         self.setWindowTitle("Tusaale codka kahor iyo kadib")
-        self.setMinimumWidth(620)
+        self.setMinimumSize(760,440)
         self.current_kind=None
         encoded_path=Path(asset_base)/"assets"/"demo_voice_noisy.mp3.b64"
         if not encoded_path.exists():
@@ -211,22 +211,33 @@ class DemoDialog(QDialog):
         audio_path=Path(tempfile.gettempdir())/"andalus_demo_voice_noisy.mp3"
         if not audio_path.exists():
             audio_path.write_bytes(base64.b64decode(encoded_path.read_text(encoding="ascii")))
-        self.before,self.sr=load_audio(audio_path)
+        full_audio,self.sr=load_audio(audio_path)
+        self.before=np.ascontiguousarray(full_audio[:int(self.sr*15)])
         self.after=process(self.before,self.sr,"Noise removal",72)
-        root=QVBoxLayout(self); root.setSpacing(12)
-        title=QLabel("Dhageyso tusaalaha nadiifinta codka")
-        title.setObjectName("mainTitle"); title.setWordWrap(True); root.addWidget(title)
-        intro=QLabel("Tusaalahan gaaban wuxuu muujinayaa cod leh buuq gadaal iyo sida uu u dhawaaqo kadib marka la nadiifiyo.")
+        root=QVBoxLayout(self); root.setContentsMargins(22,20,22,18); root.setSpacing(14)
+        title=QLabel("Maqal farqiga, kahor iyo kadib nadiifinta")
+        title.setObjectName("mainTitle"); root.addWidget(title)
+        intro=QLabel("Tusaale 15 ilbiriqsi ah. Codka asalka ah waa la ilaaliyey, kan labaadna waa isla codka kadib nadiifinta.")
         intro.setObjectName("muted"); intro.setWordWrap(True); root.addWidget(intro)
-        row=QHBoxLayout(); row.setSpacing(12)
-        self.before_button=QPushButton("▶  Dhageyso kahor")
-        self.before_button.setMinimumHeight(54)
+        cards=QHBoxLayout(); cards.setSpacing(14)
+        self.before_button=QPushButton("▶  Dhageyso Original")
+        self.after_button=QPushButton("▶  Dhageyso After Cleaning")
+        for button,obj in [(self.before_button,"secondary"),(self.after_button,"success")]:
+            button.setMinimumHeight(58); button.setObjectName(obj)
         self.before_button.clicked.connect(lambda:self.play_sample("before"))
-        self.after_button=QPushButton("▶  Dhageyso kadib")
-        self.after_button.setMinimumHeight(54); self.after_button.setObjectName("success")
         self.after_button.clicked.connect(lambda:self.play_sample("after"))
-        row.addWidget(self.before_button,1); row.addWidget(self.after_button,1); root.addLayout(row)
-        self.status=QLabel("Marka hore dhageyso codka kahor, kadibna kan la nadiifiyey.")
+        for title_text,data,button,color in [
+            ("ORIGINAL, CODKA ASALKA AH",self.before,self.before_button,"#d1a76b"),
+            ("AFTER CLEANING, COD LA NADIIFIYEY",self.after,self.after_button,"#36d69a")]:
+            card=QFrame(); card.setObjectName("waveCard")
+            layout=QVBoxLayout(card); layout.setContentsMargins(14,14,14,14); layout.setSpacing(12)
+            heading=QLabel(title_text); heading.setObjectName("waveTitle"); layout.addWidget(heading)
+            wave=Wave(color); wave.setMinimumHeight(112); wave.set_data(data); layout.addWidget(wave)
+            duration=QLabel("15 ilbiriqsi"); duration.setObjectName("muted"); layout.addWidget(duration)
+            layout.addWidget(button)
+            cards.addWidget(card,1)
+        root.addLayout(cards,1)
+        self.status=QLabel("Dhageyso Original marka hore, kadib isbarbar dhig codka la nadiifiyey.")
         self.status.setObjectName("status"); self.status.setWordWrap(True); root.addWidget(self.status)
         close=QPushButton("Xir"); close.clicked.connect(self.accept); root.addWidget(close)
         self.timer=QTimer(self); self.timer.setInterval(150); self.timer.timeout.connect(self.check_sample_playback)
@@ -236,11 +247,11 @@ class DemoDialog(QDialog):
                 sd.stop(); self.reset_buttons(); self.status.setText("Dhageysiga waa la joojiyey."); return
             sd.stop()
             data=self.before if kind=="before" else self.after
-            sd.play(np.asarray(data[:,0],dtype=np.float32),self.sr,blocking=False)
+            sd.play(np.asarray(data,dtype=np.float32),self.sr,blocking=False)
             self.current_kind=kind
-            self.before_button.setText("■  Jooji" if kind=="before" else "▶  Dhageyso kahor")
-            self.after_button.setText("■  Jooji" if kind=="after" else "▶  Dhageyso kadib")
-            self.status.setText("Codka asalka ah oo buuq leh ayaa socda." if kind=="before" else "Codka la nadiifiyey ayaa socda.")
+            self.before_button.setText("■  Jooji" if kind=="before" else "▶  Dhageyso Original")
+            self.after_button.setText("■  Jooji" if kind=="after" else "▶  Dhageyso After Cleaning")
+            self.status.setText("Original, codkii asalka ahaa ayaa socda." if kind=="before" else "After Cleaning, codkii la nadiifiyey ayaa socda.")
             self.timer.start()
         except Exception as e:
             self.reset_buttons()
@@ -252,13 +263,12 @@ class DemoDialog(QDialog):
         except Exception: self.reset_buttons()
     def reset_buttons(self):
         self.timer.stop(); self.current_kind=None
-        self.before_button.setText("▶  Dhageyso kahor")
-        self.after_button.setText("▶  Dhageyso kadib")
+        self.before_button.setText("▶  Dhageyso Original")
+        self.after_button.setText("▶  Dhageyso After Cleaning")
     def closeEvent(self,event):
         try: sd.stop()
         except Exception: pass
         self.reset_buttons(); event.accept()
-
 
 class App(QMainWindow):
     MODES=[
@@ -284,8 +294,8 @@ class App(QMainWindow):
         outer=QHBoxLayout(root); outer.setContentsMargins(18,18,18,18); outer.setSpacing(16)
         side=QFrame(); side.setObjectName("sidebar"); side.setFixedWidth(220)
         sv=QVBoxLayout(side); sv.setContentsMargins(12,12,12,12); sv.setSpacing(7)
-        logo=QLabel("🎙️"); logo.setAlignment(Qt.AlignmentFlag.AlignCenter); logo.setObjectName("logo"); logo.setMaximumHeight(64); sv.addWidget(logo)
-        brand=QLabel("<b>Andalus</b><br><span style='color:#39dc72'>Audio Cleaning</span>"); brand.setAlignment(Qt.AlignmentFlag.AlignCenter); brand.setObjectName("brand"); brand.setMaximumHeight(76); sv.addWidget(brand)
+        logo=QLabel(); logo.setAlignment(Qt.AlignmentFlag.AlignCenter); logo.setObjectName("logo"); logo.setMaximumHeight(76); logo_path=self.asset_base/"assets"/"andalus.ico"; logo.setPixmap(QIcon(str(logo_path)).pixmap(68,68) if logo_path.exists() else QIcon().pixmap(68,68)); sv.addWidget(logo)
+        brand=QLabel("<b>Andalus</b><br><span style='color:#36d69a'>Audio Cleaning</span>"); brand.setAlignment(Qt.AlignmentFlag.AlignCenter); brand.setObjectName("brand"); brand.setMaximumHeight(76); sv.addWidget(brand)
         tag=QLabel("Nadiifinta Codkaaga Si Xirfad Leh"); tag.setAlignment(Qt.AlignmentFlag.AlignCenter); tag.setWordWrap(True); tag.setObjectName("sideTag"); tag.setMaximumHeight(54); sv.addWidget(tag)
         sv.addWidget(self.feature("Ka saar buuqa")); sv.addWidget(self.feature("Ka saar dabaysha")); sv.addWidget(self.feature("Hagaaji tayada codka")); sv.addWidget(self.feature("Kala saar codka iyo muusigga")); sv.addWidget(self.feature("Soo celi cod duug ah"))
         sv.addStretch()
@@ -359,8 +369,8 @@ class App(QMainWindow):
         else: self.wc=wave
         return card
     def apply_theme(self):
-        if self.dark: bg="#06172f"; panel="#102440"; side="#061b3c"; fg="#edf5ff"; muted="#a9bdd4"; border="#294568"
-        else: bg="#edf4fb"; panel="#ffffff"; side="#e0efff"; fg="#142b45"; muted="#536b83"; border="#c4d7e9"
+        if self.dark: bg="#06130d"; panel="#0d2117"; side="#081b12"; fg="#eafff1"; muted="#a4c4af"; border="#204b34"
+        else: bg="#eef7f0"; panel="#ffffff"; side="#e0eee4"; fg="#173323"; muted="#587261"; border="#c4d8ca"
         self.setStyleSheet(f"""
         QWidget{{background:{bg};color:{fg};font-family:'Segoe UI';font-size:13px}}
         QFrame#sidebar{{background:{side};border:1px solid {border};border-radius:18px}}
@@ -369,24 +379,24 @@ class App(QMainWindow):
         QLabel#logo{{font-size:42px;padding:2px}} QLabel#brand{{font-size:22px;font-weight:800}}
         QLabel#sideTag{{font-size:14px;font-weight:700;margin:4px 0}}
         QLabel#feature{{font-size:12px;font-weight:600}}\n        QFrame#modeTile{{background:{panel};border:1px solid {border};border-radius:10px;min-width:0}}\n         QLabel#check{{color:#39dc72;font-size:21px;font-weight:900}}
-        QLabel#slogan{{background:#087b48;color:white;padding:8px;border-radius:16px;font-weight:800}}
+        QLabel#slogan{{background:#087c48;color:white;padding:8px;border-radius:16px;font-weight:800}}
         QLabel#small{{color:{muted};font-size:11px}} QLabel#mainTitle{{font-size:25px;font-weight:800}}
         QLabel#uploadTitle{{font-size:16px;font-weight:700}} QLabel#sectionTitle{{font-size:15px;font-weight:800}}
         QLabel#waveTitle{{font-size:13px;font-weight:800}} QLabel#muted{{color:{muted};font-size:12px}}
         QLabel#percent{{background:{panel};border:1px solid {border};border-radius:8px;padding:8px 12px;font-size:16px;font-weight:800}}
-        QLabel#status{{color:#21b9e9;font-weight:700;padding:5px 0}}
+        QLabel#status{{color:#36d69a;font-weight:700;padding:5px 0}}
         QPushButton{{background:{panel};border:1px solid {border};border-radius:9px;padding:10px 13px;font-weight:700}}
-        QPushButton:hover{{border:1px solid #27bfe9}}
-        QPushButton#primary{{background:#0878ec;color:white;border:0;padding:13px 22px}}
+        QPushButton:hover{{border:1px solid #36d69a}}
+        QPushButton#primary{{background:#087c48;color:white;border:0;padding:13px 22px}}
         QPushButton#success{{background:#079b50;color:white;border:0;padding:13px 24px}}
         QPushButton#secondary{{background:{panel};padding:13px 22px}}
         QPushButton#themeButton{{background:{panel};padding:9px 14px}}
         QPushButton#modeButton{{min-height:66px;padding:7px 3px;font-size:11px;text-align:center;white-space:pre-wrap}}
         QPushButton#modeButtonLast{{min-height:66px;padding:5px 2px;font-size:9px;text-align:center;white-space:nowrap}}
-        QPushButton#modeButton:checked{{background:#0878ec;color:white;border:2px solid #37c7ff}}
+        QPushButton#modeButton:checked{{background:#087c48;color:white;border:2px solid #36d69a}}
         QPushButton#playButton{{padding:8px 12px;min-height:34px}}
         QSlider{{min-height:58px;padding:10px 0}} QSlider::groove:horizontal{{height:8px;background:{border};border-radius:4px}}
-        QSlider::handle:horizontal{{background:#eaf6ff;width:22px;height:22px;margin:-10px 0;border-radius:11px;border:2px solid #1595f3}}
+        QSlider::handle:horizontal{{background:#eaf6ff;width:22px;height:22px;margin:-10px 0;border-radius:11px;border:2px solid #159b62}}
         """)
         if hasattr(self,"theme_btn"): self.theme_btn.setText("☀" if self.dark else "☾")
     def toggle_theme(self):
