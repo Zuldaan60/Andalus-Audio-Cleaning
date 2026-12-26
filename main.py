@@ -1,5 +1,6 @@
 import sys
 import tempfile
+import base64
 import subprocess
 from pathlib import Path
 import numpy as np
@@ -198,6 +199,67 @@ class Wave(QWidget):
         for i,v in enumerate(self.values):
             h=max(1,float(v)*self.height()*.43); p.drawLine(int(i*step),int(mid-h),int(i*step),int(mid+h))
 
+class DemoDialog(QDialog):
+    def __init__(self,asset_base,parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Tusaale codka kahor iyo kadib")
+        self.setMinimumWidth(620)
+        self.current_kind=None
+        encoded_path=Path(asset_base)/"assets"/"demo_voice_noisy.mp3.b64"
+        if not encoded_path.exists():
+            raise RuntimeError("Faylka tusaalaha codka kuma jiro rakibidda.")
+        audio_path=Path(tempfile.gettempdir())/"andalus_demo_voice_noisy.mp3"
+        if not audio_path.exists():
+            audio_path.write_bytes(base64.b64decode(encoded_path.read_text(encoding="ascii")))
+        self.before,self.sr=load_audio(audio_path)
+        self.after=process(self.before,self.sr,"Noise removal",72)
+        root=QVBoxLayout(self); root.setSpacing(12)
+        title=QLabel("Dhageyso tusaalaha nadiifinta codka")
+        title.setObjectName("mainTitle"); title.setWordWrap(True); root.addWidget(title)
+        intro=QLabel("Tusaalahan gaaban wuxuu muujinayaa cod leh buuq gadaal iyo sida uu u dhawaaqo kadib marka la nadiifiyo.")
+        intro.setObjectName("muted"); intro.setWordWrap(True); root.addWidget(intro)
+        row=QHBoxLayout(); row.setSpacing(12)
+        self.before_button=QPushButton("▶  Dhageyso kahor")
+        self.before_button.setMinimumHeight(54)
+        self.before_button.clicked.connect(lambda:self.play_sample("before"))
+        self.after_button=QPushButton("▶  Dhageyso kadib")
+        self.after_button.setMinimumHeight(54); self.after_button.setObjectName("success")
+        self.after_button.clicked.connect(lambda:self.play_sample("after"))
+        row.addWidget(self.before_button,1); row.addWidget(self.after_button,1); root.addLayout(row)
+        self.status=QLabel("Marka hore dhageyso codka kahor, kadibna kan la nadiifiyey.")
+        self.status.setObjectName("status"); self.status.setWordWrap(True); root.addWidget(self.status)
+        close=QPushButton("Xir"); close.clicked.connect(self.accept); root.addWidget(close)
+        self.timer=QTimer(self); self.timer.setInterval(150); self.timer.timeout.connect(self.check_sample_playback)
+    def play_sample(self,kind):
+        try:
+            if self.current_kind==kind:
+                sd.stop(); self.reset_buttons(); self.status.setText("Dhageysiga waa la joojiyey."); return
+            sd.stop()
+            data=self.before if kind=="before" else self.after
+            sd.play(np.asarray(data[:,0],dtype=np.float32),self.sr,blocking=False)
+            self.current_kind=kind
+            self.before_button.setText("■  Jooji" if kind=="before" else "▶  Dhageyso kahor")
+            self.after_button.setText("■  Jooji" if kind=="after" else "▶  Dhageyso kadib")
+            self.status.setText("Codka asalka ah oo buuq leh ayaa socda." if kind=="before" else "Codka la nadiifiyey ayaa socda.")
+            self.timer.start()
+        except Exception as e:
+            self.reset_buttons()
+            QMessageBox.warning(self,"Cilad dhageysi","Tusaalaha codka lama ciyaari karin. Hubi qalabka codka ee Windows. "+str(e))
+    def check_sample_playback(self):
+        try:
+            stream=sd.get_stream()
+            if stream is None or not stream.active: self.reset_buttons()
+        except Exception: self.reset_buttons()
+    def reset_buttons(self):
+        self.timer.stop(); self.current_kind=None
+        self.before_button.setText("▶  Dhageyso kahor")
+        self.after_button.setText("▶  Dhageyso kadib")
+    def closeEvent(self,event):
+        try: sd.stop()
+        except Exception: pass
+        self.reset_buttons(); event.accept()
+
+
 class App(QMainWindow):
     MODES=[
         ("Nadiifi Codka","AI speech noise removal","AI ayaa codka hadalka ka saaraya buuqa gadaasha."),
@@ -210,6 +272,8 @@ class App(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Andalus Audio Cleaning")
+        self.asset_base=Path(getattr(sys,"_MEIPASS",Path(__file__).parent))
+        if not (self.asset_base/"assets"/"demo_voice_noisy.mp3.b64").exists(): self.asset_base=Path(sys.executable).parent if getattr(sys,"frozen",False) else Path(__file__).parent
         self.resize(1500,900); self.setMinimumSize(1280,820)
         self.x=None; self.cleaned=None; self.sr=44100; self.job=None; self.load_job=None; self.instrumental_path=None; self.path=None; self.dark=True
         self.play_stream=None; self.play_buffer=None; self.play_pos=0; self.play_rate=0; self.play_position_ref=None; self.play_btn=None; self.play_timer=QTimer(self); self.play_timer.setInterval(150); self.play_timer.timeout.connect(self.check_playback)
@@ -238,7 +302,8 @@ class App(QMainWindow):
         fc=QVBoxLayout(); self.file=QLabel("Dooro faylka codka aad rabto in la nadiifiyo"); self.file.setObjectName("uploadTitle")
         self.file_detail=QLabel("Noocyada: WAV, FLAC, OGG iyo MP3"); self.file_detail.setObjectName("muted")
         fc.addWidget(self.file); fc.addWidget(self.file_detail); uv.addLayout(fc); uv.addStretch()
-        self.open_btn=QPushButton("📁  Soo gali codka"); self.open_btn.setObjectName("primary"); self.open_btn.clicked.connect(self.open); uv.addWidget(self.open_btn); mv.addWidget(upload)
+        self.open_btn=QPushButton("📁  Soo gali codka"); self.open_btn.setObjectName("primary"); self.open_btn.clicked.connect(self.open); uv.addWidget(self.open_btn)
+        self.demo_btn=QPushButton("▶  Dhageyso tusaale"); self.demo_btn.setObjectName("secondary"); self.demo_btn.clicked.connect(self.show_demo); uv.addWidget(self.demo_btn); mv.addWidget(upload)
         panel=QFrame(); panel.setObjectName("panel"); pv=QVBoxLayout(panel); pv.setContentsMargins(14,12,14,12); pv.setSpacing(10)
         label=QLabel("⚙  Dooro hawsha aad rabto"); label.setObjectName("sectionTitle"); pv.addWidget(label)
         options_row=QHBoxLayout(); options_row.setSpacing(8); self.mode_buttons=[]
@@ -272,6 +337,13 @@ class App(QMainWindow):
         foot=QHBoxLayout(); self.status=QLabel("Diyaar ayaan u ahay in aan codkaaga nadiifiyo."); self.status.setObjectName("status"); foot.addWidget(self.status); foot.addStretch()
         local=QLabel("©  Xuquuqda waa Andalus Radio"); local.setObjectName("muted"); foot.addWidget(local); mv.addLayout(foot)
         outer.addWidget(main,1); self.update_strength()
+    def show_demo(self):
+        self.stop_playback()
+        try:
+            dialog=DemoDialog(self.asset_base,self)
+            dialog.exec()
+        except Exception as e:
+            QMessageBox.warning(self,"Tusaalaha codka lama diyaarin karin",str(e))
     def feature(self,text):
         w=QWidget(); h=QHBoxLayout(w); h.setContentsMargins(0,5,0,5)
         tick=QLabel("✓"); tick.setObjectName("check"); lab=QLabel(text); lab.setObjectName("feature")
