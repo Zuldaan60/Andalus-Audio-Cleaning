@@ -33,6 +33,7 @@ jobs:
         run: |
           @'
           import tempfile
+          import base64
           from pathlib import Path
           import numpy as np
           import soundfile as sf
@@ -49,6 +50,12 @@ jobs:
               for mode in ["Noise removal", "Wind removal", "Audio enhancement", "Old audio restoration"]:
                   result = process(audio, sr, mode, 50)
                   assert result.shape == audio.shape and np.isfinite(result).all()
+              demo_path = Path(tmp) / "demo_voice.mp3"
+              demo_encoded = Path("assets/demo_voice_noisy.mp3.b64").read_text(encoding="ascii")
+              demo_path.write_bytes(base64.b64decode(demo_encoded))
+              demo, demo_sr = load_audio(demo_path)
+              demo_clean = process(demo, demo_sr, "Noise removal", 72)
+              assert demo.shape == demo_clean.shape and np.isfinite(demo_clean).all()
           print("Audio import and processing smoke tests passed")
           '@ | Set-Content -Encoding utf8 smoke_audio_test.py
           python smoke_audio_test.py
